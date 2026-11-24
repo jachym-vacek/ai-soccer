@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import os
 import random
 import time
 from dataclasses import dataclass
@@ -33,6 +32,7 @@ from torch import nn
 from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from .config import Experiment, load_experiment_file
 from .evaluation import evaluate
+from .files import write_atomic
 from .policy import ActorCritic
 from .selfplay import LATEST, SCRIPTED_BOT, Matchmaker, Ratings, shaping_scale
 from .weights import export_policy
@@ -56,12 +56,6 @@ def resolve_device(name: str) -> torch.device:
     if name == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("training.device = 'cuda' but CUDA is not available")
     return torch.device(name)
-
-
-def _save_atomic(obj, path: Path) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    torch.save(obj, tmp)
-    os.replace(tmp, path)
 
 
 def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print) -> TrainResult:
@@ -253,17 +247,15 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
 
         if it % sp.checkpoint_interval == 0:
             name = f"ckpt_{it:06d}"
-            _save_atomic(
-                {
-                    "iteration": it,
-                    "decision_steps": global_steps,
-                    "obs_len": O,
-                    "network": dataclasses.asdict(exp.network),
-                    "model": net.state_dict(),
-                    "optimizer": opt.state_dict(),
-                },
-                ckpt_dir / f"{name}.pt",
-            )
+            checkpoint = {
+                "iteration": it,
+                "decision_steps": global_steps,
+                "obs_len": O,
+                "network": dataclasses.asdict(exp.network),
+                "model": net.state_dict(),
+                "optimizer": opt.state_dict(),
+            }
+            write_atomic(ckpt_dir / f"{name}.pt", lambda tmp: torch.save(checkpoint, tmp))
             export_policy(net, ckpt_dir / f"{name}.policy.bin")
 
             opps: dict[str, object] = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}

@@ -5,7 +5,6 @@
 
 from __future__ import annotations
 
-import os
 import struct
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +12,7 @@ from pathlib import Path
 import numpy as np
 from torch import nn
 
+from .files import write_atomic
 from .policy import HEAD_SIZES, ActorCritic
 
 MAGIC = b"AISP"
@@ -46,10 +46,7 @@ def export_policy(net: ActorCritic, path) -> None:
         name = act.encode("ascii")
         buf += struct.pack("<2IB", lin.in_features, lin.out_features, len(name)) + name
         buf += w.tobytes(order="C") + b.tobytes()
-    path = Path(path)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(bytes(buf))
-    os.replace(tmp, path)
+    write_atomic(path, lambda tmp: tmp.write_bytes(bytes(buf)))
 
 
 _ACT_FNS = {
