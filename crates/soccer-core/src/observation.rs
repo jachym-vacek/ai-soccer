@@ -66,8 +66,7 @@ impl FrameStack {
     /// Drop the oldest frame and append `player`'s current one. If the
     /// Observation layout changed (new sensor config), start afresh.
     pub fn push(&mut self, m: &Match, player: usize) {
-        if self.stacked.len() != observation_len(&m.config) || self.frame != frame_len(&m.config)
-        {
+        if self.stacked.len() != observation_len(&m.config) || self.frame != frame_len(&m.config) {
             *self = FrameStack::new(m, player);
             return;
         }

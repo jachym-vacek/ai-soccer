@@ -83,10 +83,8 @@ impl Reader<'_> {
     }
     fn f32s(&mut self, n: usize) -> Result<Vec<f32>, String> {
         let bytes = self.take(n.checked_mul(4).ok_or("policy file is truncated")?)?;
-        Ok(bytes
-            .chunks_exact(4)
-            .map(|c| f32::from_le_bytes(c.try_into().unwrap()))
-            .collect())
+        let (chunks, _) = bytes.as_chunks::<4>();
+        Ok(chunks.iter().map(|&c| f32::from_le_bytes(c)).collect())
     }
 }
 
@@ -103,9 +101,13 @@ impl Policy {
         }
         let obs_len = r.u32()?;
         let n_heads = r.u32()?;
-        let heads = (0..n_heads).map(|_| r.u32()).collect::<Result<Vec<_>, _>>()?;
+        let heads = (0..n_heads)
+            .map(|_| r.u32())
+            .collect::<Result<Vec<_>, _>>()?;
         if heads != HEAD_SIZES {
-            return Err(format!("expected Action heads {HEAD_SIZES:?}, got {heads:?}"));
+            return Err(format!(
+                "expected Action heads {HEAD_SIZES:?}, got {heads:?}"
+            ));
         }
         let n_layers = r.u32()?;
         let mut layers = Vec::with_capacity(n_layers.min(64));

@@ -14,9 +14,14 @@ pub enum AgentChoice {
     Random,
     Human,
     /// A fixed Checkpoint `name` (e.g. `ckpt_000100`) of the run in `run`.
-    Checkpoint { run: PathBuf, name: String },
+    Checkpoint {
+        run: PathBuf,
+        name: String,
+    },
     /// The newest Checkpoint of the run in `run`, reloaded as new ones appear.
-    FollowLatest { run: PathBuf },
+    FollowLatest {
+        run: PathBuf,
+    },
 }
 
 impl AgentChoice {
@@ -204,7 +209,11 @@ pub(crate) fn build(choice: &AgentChoice, seed: u64) -> Result<Box<dyn Agent>, S
         AgentChoice::Checkpoint { run, name } => {
             let path = run.join("checkpoints").join(format!("{name}.policy.bin"));
             let policy = Policy::load(path)?;
-            Box::new(CheckpointAgent::new(None, Some((name.clone(), policy)), seed))
+            Box::new(CheckpointAgent::new(
+                None,
+                Some((name.clone(), policy)),
+                seed,
+            ))
         }
         AgentChoice::FollowLatest { run } => {
             let mut a = CheckpointAgent::new(Some(run.clone()), None, seed);

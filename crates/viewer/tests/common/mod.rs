@@ -40,5 +40,9 @@ pub fn write_checkpoint(run: &Path, name: &str, config: &Config, movement: usize
     for x in bias {
         b.extend(x.to_le_bytes());
     }
-    std::fs::write(run.join("checkpoints").join(format!("{name}.policy.bin")), b).unwrap();
+    std::fs::write(
+        run.join("checkpoints").join(format!("{name}.policy.bin")),
+        b,
+    )
+    .unwrap();
 }

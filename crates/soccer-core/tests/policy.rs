@@ -40,7 +40,8 @@ fn greedy_action_takes_the_argmax_of_each_head() {
     let mut w = vec![0.0f32; 11 * 2];
     w[3 * 2] = 1.0;
     w[10 * 2 + 1] = 1.0;
-    let policy = Policy::from_bytes(&policy_file(2, &[(2, 11, "identity", &w, &[0.0; 11])])).unwrap();
+    let policy =
+        Policy::from_bytes(&policy_file(2, &[(2, 11, "identity", &w, &[0.0; 11])])).unwrap();
     let a = policy.greedy_action(&[1.0, 1.0]);
     assert_eq!(a.movement, soccer_core::Movement::N);
     assert!(a.kick);
@@ -81,7 +82,10 @@ fn malformed_files_are_rejected_with_an_error() {
 }
 
 /// A weight file in the documented format (version 1, heads 9 + 2).
-fn policy_file(obs_len: u32, layers: &[(u32, u32, &str, &[f32], &[f32])]) -> Vec<u8> {
+/// (in, out, activation, weight, bias)
+type LayerSpec<'a> = (u32, u32, &'a str, &'a [f32], &'a [f32]);
+
+fn policy_file(obs_len: u32, layers: &[LayerSpec]) -> Vec<u8> {
     let mut b = b"AISP".to_vec();
     for v in [1u32, obs_len, 2, 9, 2, layers.len() as u32] {
         b.extend(v.to_le_bytes());

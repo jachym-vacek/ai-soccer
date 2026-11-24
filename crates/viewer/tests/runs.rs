@@ -27,7 +27,11 @@ fn checkpoints_are_listed_oldest_first_ignoring_partial_files() {
     let cfg = run_config();
     write_checkpoint(&dir, "ckpt_000040", &cfg, 1);
     write_checkpoint(&dir, "ckpt_000020", &cfg, 1);
-    std::fs::write(dir.join("checkpoints/ckpt_000060.policy.bin.tmp"), b"partial").unwrap();
+    std::fs::write(
+        dir.join("checkpoints/ckpt_000060.policy.bin.tmp"),
+        b"partial",
+    )
+    .unwrap();
     std::fs::write(dir.join("checkpoints/ckpt_000040.pt"), b"torch").unwrap();
     let run = Run::open(&dir).unwrap();
     let names: Vec<String> = run.checkpoints().into_iter().map(|c| c.name).collect();

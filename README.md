@@ -36,10 +36,25 @@ Output arrays are reused in place on every call (zero-copy); copy them to keep t
 ## Viewer
 
 ```sh
-cargo run --release -p viewer
+cargo run --release -p viewer                    # runs in ./runs
+cargo run --release -p viewer -- path/to/runs 1v1   # other folder, preselect run `1v1`
 ```
 
-Pick an Agent per Team (Scripted Bot, Random, Human). Human: WASD / arrows to move,
+Pick an Agent per Team (Scripted Bot, Random, Human, or a Checkpoint of the selected
+run). Selecting a run applies its frozen `config.toml`, so its Checkpoints see the
+sensors they were trained with, and shows its Rating leaderboard. "Latest of <run>"
+follows the run: the Viewer re-reads `checkpoints/` every 2 s and hot-reloads the
+newest Checkpoint while a training job runs. Checkpoints sample their Actions, as in
+training. Policies run with a small Rust MLP (`soccer_core::policy`, ADR-0002),
+checked against PyTorch by a parity fixture (`python/scripts/make_parity_fixture.py`).
+
+To play Matches without a window (e.g. to check a run's Checkpoints):
+
+```sh
+cargo run --release -p viewer --example headless -- runs/1v1 latest bot 10
+```
+
+Human: WASD / arrows to move,
 Space / J to Kick, or a gamepad (left stick / D-pad, A or right trigger). P pauses,
 N single-steps while paused. Overlays show each Player's Rays (coloured by kind, as
 its Observation reports them, so they change with Occlusion) and current Actions.

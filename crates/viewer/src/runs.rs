@@ -100,7 +100,10 @@ pub(crate) fn checkpoints_in(run_dir: &Path) -> Vec<CheckpointFile> {
         .filter_map(|e| {
             let file = e.file_name().into_string().ok()?;
             let name = file.strip_suffix(POLICY_SUFFIX)?.to_string();
-            Some(CheckpointFile { name, path: e.path() })
+            Some(CheckpointFile {
+                name,
+                path: e.path(),
+            })
         })
         .collect();
     out.sort_by(|a, b| a.name.cmp(&b.name));

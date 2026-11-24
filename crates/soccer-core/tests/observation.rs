@@ -251,7 +251,11 @@ fn a_players_frame_stack_matches_what_env_gives_the_policy() {
     let mut stacks: Vec<FrameStack> = (0..2).map(|p| FrameStack::new(env.state(), p)).collect();
     for step in 0..12 {
         for (p, s) in stacks.iter().enumerate() {
-            assert_eq!(s.observation(), &obs[p * n..(p + 1) * n], "step {step}, player {p}");
+            assert_eq!(
+                s.observation(),
+                &obs[p * n..(p + 1) * n],
+                "step {step}, player {p}"
+            );
         }
         let mv = Movement::ALL[step % 9];
         env.step(
