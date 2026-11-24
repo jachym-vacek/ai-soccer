@@ -5,7 +5,7 @@
 //! same frame as its Observation), so one Policy plays either Team.
 
 use crate::observation::{frame_len, observation_len};
-use crate::sim::{Match, Team};
+use crate::sim::Match;
 use crate::{Action, Config};
 
 #[derive(Clone, Debug)]
@@ -75,11 +75,7 @@ impl Env {
             .zip(actions)
             .zip(&self.m.players)
         {
-            *w = if p.team == Team::Home {
-                *a
-            } else {
-                a.mirrored()
-            };
+            *w = p.team.to_world(*a);
         }
         rew.fill(0.0);
         let rw = &self.m.config.rewards;
