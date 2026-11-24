@@ -6,7 +6,7 @@ use viewer::{AgentChoice, Session};
 #[test]
 fn physics_change_applies_to_the_running_match_without_restarting_it() {
     let mut s = Session::new(Config::preset(1), 0);
-    s.set_agent(Team::Away, AgentChoice::ScriptedBot);
+    s.set_agent(Team::Away, AgentChoice::ScriptedBot).unwrap();
     s.advance(1.0);
     let ticks = s.state().ticks;
 
@@ -39,7 +39,7 @@ fn changing_the_ray_count_keeps_the_match_going() {
 #[test]
 fn changing_team_size_starts_a_new_match_keeping_the_agents() {
     let mut s = Session::new(Config::preset(1), 0);
-    s.set_agent(Team::Home, AgentChoice::Human);
+    s.set_agent(Team::Home, AgentChoice::Human).unwrap();
     s.advance(2.0);
     let mut c = s.config().clone();
     c.rules.team_size = 2;

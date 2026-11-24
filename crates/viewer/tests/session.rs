@@ -50,7 +50,7 @@ fn scripted_bot_vs_random_plays_a_full_match_with_goals_then_stops() {
 fn human_on_either_team_moves_in_screen_directions() {
     for team in [Team::Home, Team::Away] {
         let mut s = session();
-        s.set_agent(team, AgentChoice::Human);
+        s.set_agent(team, AgentChoice::Human).unwrap();
         let player = s
             .state()
             .players
@@ -70,7 +70,7 @@ fn human_on_either_team_moves_in_screen_directions() {
 #[test]
 fn agents_decide_only_on_decision_steps() {
     let mut s = session();
-    s.set_agent(Team::Home, AgentChoice::Human);
+    s.set_agent(Team::Home, AgentChoice::Human).unwrap();
     s.paused = true;
     s.step_tick(); // Decision Step: Human standing still
     s.human = HumanInput {

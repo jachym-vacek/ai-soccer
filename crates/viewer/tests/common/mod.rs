@@ -22,12 +22,12 @@ pub fn make_run(root: &Path, name: &str) -> PathBuf {
 }
 
 /// Write `checkpoints/<name>.policy.bin`: a Policy for `config` that always
-/// picks `movement` (index, in its mirrored frame) and never Kicks.
+/// picks `movement` (index, in its mirrored frame) and always Kicks.
 pub fn write_checkpoint(run: &Path, name: &str, config: &Config, movement: usize) {
     let obs_len = observation_len(config) as u32;
     let mut bias = [0.0f32; 11];
     bias[movement] = 50.0;
-    bias[9] = 50.0;
+    bias[10] = 50.0;
     let mut b = b"AISP".to_vec();
     for v in [1u32, obs_len, 2, 9, 2, 1, obs_len, 11] {
         b.extend(v.to_le_bytes());

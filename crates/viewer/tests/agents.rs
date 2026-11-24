@@ -17,8 +17,8 @@ fn a_new_session_is_scripted_bot_vs_random() {
 #[test]
 fn only_one_team_can_be_human_at_a_time() {
     let mut s = Session::new(Config::preset(1), 0);
-    s.set_agent(Team::Home, AgentChoice::Human);
-    s.set_agent(Team::Away, AgentChoice::Human);
+    s.set_agent(Team::Home, AgentChoice::Human).unwrap();
+    s.set_agent(Team::Away, AgentChoice::Human).unwrap();
     assert_eq!(s.agent(Team::Away), &AgentChoice::Human);
     assert_eq!(s.agent(Team::Home), &AgentChoice::ScriptedBot);
 }
