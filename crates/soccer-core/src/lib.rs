@@ -7,6 +7,7 @@ mod batch;
 pub mod config;
 mod env;
 pub mod observation;
+pub mod policy;
 mod sim;
 mod vec2;
 
