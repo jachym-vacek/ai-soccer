@@ -154,6 +154,21 @@ impl Match {
             p.body.vel += a.movement.direction() * (ph.player_accel * DT);
         }
 
+        // Kicks: fixed impulse along Player centre → Ball centre.
+        let reach = ph.player_radius + ph.ball_radius + ph.kick_reach;
+        let cooldown = self.config.kick_cooldown_ticks();
+        for (i, (p, a)) in self.players.iter_mut().zip(actions).enumerate() {
+            if !a.kick || p.kick_cooldown > 0 {
+                continue;
+            }
+            let d = self.ball.pos - p.body.pos;
+            if d.length_sq() <= reach * reach {
+                self.ball.vel += d.normalized() * (ph.kick_impulse / ph.ball_mass);
+                p.kick_cooldown = cooldown;
+                ev.kicks |= 1 << i;
+            }
+        }
+
         // Damping, speed limits, integration.
         let player_keep = (1.0 - ph.player_damping * DT).max(0.0);
         let ball_keep = (1.0 - ph.ball_damping * DT).max(0.0);
@@ -196,6 +211,31 @@ impl Match {
             box_walls(&mut p.body, ph.player_radius, hw, hh, ph.wall_restitution);
         }
         ball_walls(&mut self.ball, ph.ball_radius, hw, hh, ph.goal_width / 2.0, ph.wall_restitution);
+
+        // Goal: the Ball fully across a goal line (only possible inside a mouth).
+        let r = ph.ball_radius;
+        if self.ball.pos.x - r > hw {
+            ev.goal = Some(Team::Home);
+        } else if self.ball.pos.x + r < -hw {
+            ev.goal = Some(Team::Away);
+        }
+        if let Some(team) = ev.goal {
+            self.score[team.index()] += 1;
+            self.kickoff();
+        } else {
+            // Stalemate Reset: Ball stayed near one spot for too long.
+            let dist = self.config.rules.stalemate_distance;
+            if (self.ball.pos - self.stalemate_anchor).length_sq() > dist * dist {
+                self.stalemate_anchor = self.ball.pos;
+                self.stalemate_ticks = 0;
+            } else {
+                self.stalemate_ticks += 1;
+                if self.stalemate_ticks >= self.config.stalemate_ticks() {
+                    ev.stalemate_reset = true;
+                    self.kickoff();
+                }
+            }
+        }
 
         self.ticks += 1;
         ev.match_over = self.is_over();
