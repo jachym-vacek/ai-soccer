@@ -14,7 +14,11 @@ fn lined_up(occlusion: bool) -> Match {
 }
 
 fn kinds(m: &Match, player: usize, ray: usize) -> Vec<RayKind> {
-    ray_overlay(m, player)[ray].hits.iter().map(|h| h.kind).collect()
+    ray_overlay(m, player)[ray]
+        .hits
+        .iter()
+        .map(|h| h.kind)
+        .collect()
 }
 
 #[test]

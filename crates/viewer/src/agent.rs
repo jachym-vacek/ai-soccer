@@ -66,7 +66,10 @@ impl Agent for RandomAgent {
 struct Human;
 impl Agent for Human {
     fn act(&mut self, m: &Match, player: usize, human: Action) -> Action {
-        let first = m.players.iter().position(|p| p.team == m.players[player].team);
+        let first = m
+            .players
+            .iter()
+            .position(|p| p.team == m.players[player].team);
         if first == Some(player) {
             human
         } else {

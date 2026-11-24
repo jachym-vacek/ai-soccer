@@ -1,4 +1,4 @@
-use soccer_core::{Config, Team, TICKS_PER_SECOND};
+use soccer_core::{Config, TICKS_PER_SECOND, Team};
 use viewer::{AgentChoice, HumanInput, Session};
 
 fn session() -> Session {
@@ -51,9 +51,17 @@ fn human_on_either_team_moves_in_screen_directions() {
     for team in [Team::Home, Team::Away] {
         let mut s = session();
         s.set_agent(team, AgentChoice::Human);
-        let player = s.state().players.iter().position(|p| p.team == team).unwrap();
+        let player = s
+            .state()
+            .players
+            .iter()
+            .position(|p| p.team == team)
+            .unwrap();
         let x0 = s.state().players[player].body.pos.x;
-        s.human = HumanInput { right: true, ..HumanInput::default() };
+        s.human = HumanInput {
+            right: true,
+            ..HumanInput::default()
+        };
         s.advance(0.5);
         assert!(s.state().players[player].body.pos.x > x0 + 0.5, "{team:?}");
     }
@@ -65,7 +73,10 @@ fn agents_decide_only_on_decision_steps() {
     s.set_agent(Team::Home, AgentChoice::Human);
     s.paused = true;
     s.step_tick(); // Decision Step: Human standing still
-    s.human = HumanInput { right: true, ..HumanInput::default() };
+    s.human = HumanInput {
+        right: true,
+        ..HumanInput::default()
+    };
     s.step_tick();
     assert_eq!(s.actions()[0].movement, soccer_core::Movement::Stand);
     for _ in 0..s.state().config.rules.decision_interval_ticks {

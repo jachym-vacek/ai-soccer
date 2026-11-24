@@ -8,6 +8,7 @@ Neural-network Agents learn top-down 2D soccer through Self-play. See
 - `crates/soccer-core`: the simulation (physics, rules, Rays, Observations, rewards,
   Scripted Bot and Random Agents, batched parallel env). Pure Rust.
 - `crates/soccer-py`: PyO3 bindings, built with maturin into the Python module `soccer_core`.
+- `crates/viewer`: macroquad + egui desktop Viewer running soccer-core directly.
 - `python/`: uv-managed Python environment (training arrives in Milestone 3).
 
 ## Develop
@@ -30,6 +31,18 @@ obs, rew, done = env.step(env.random_actions())    # actions: int64 [matches, pl
 
 Actions and Observations are in each Player's mirrored frame (its Team attacks +x).
 Output arrays are reused in place on every call (zero-copy); copy them to keep them.
+
+## Viewer
+
+```sh
+cargo run --release -p viewer
+```
+
+Pick an Agent per Team (Scripted Bot, Random, Human). Human: WASD / arrows to move,
+Space / J to Kick, or a gamepad (left stick / D-pad, A or right trigger). P pauses,
+N single-steps while paused. Overlays show each Player's Rays (coloured by kind, as
+its Observation reports them, so they change with Occlusion) and current Actions.
+Physics, rules and sensor sliders change only the Viewer's Match; nothing is saved.
 
 ## Throughput benchmark
 

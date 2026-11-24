@@ -159,6 +159,7 @@ impl Session {
             }
         }
         self.m.tick(&self.actions);
-        self.since_decision = (self.since_decision + 1) % self.m.config.rules.decision_interval_ticks;
+        self.since_decision =
+            (self.since_decision + 1) % self.m.config.rules.decision_interval_ticks;
     }
 }
