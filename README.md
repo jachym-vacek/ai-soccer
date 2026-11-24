@@ -76,3 +76,21 @@ Observations every Decision Step (target: ≥ 1M 1v1 Ticks/s):
 | Python, 1v1, 1024 Matches      | 6.6M    | 3.3M                        |
 | Python, 1v1, 4096 Matches      | 4.9M    | 2.4M                        |
 | Python, 3v3, 1024 Matches      | 1.6M    | 2.5M                        |
+
+### Full training loop
+
+```sh
+cd python && uv run python scripts/bench_train.py --config ../configs/1v1.toml --device cuda --iterations 8
+```
+
+Rollout plus PPO update, measured 2026-11-24 on the same laptop with the default
+1v1 config (512 Matches, 128-step rollouts, 256×256 MLP, 4 torch threads); a few
+iterations per run (target: ≥ 50k Decision Steps/s per Player):
+
+| Device              | Matches | Iterations | Decision Steps/s per Player | Learner samples/s |
+|---------------------|--------:|-----------:|----------------------------:|------------------:|
+| CUDA, GTX 1650 Ti   | 512     | 5–8        | 86k–102k                    | 84k–99k           |
+| CPU (8 cores)       | 512     | 3          | 15k–17k                     | 15k–16k           |
+
+The first CUDA iterations include warm-up, so short runs read low (60k at 5
+iterations on a cold start). Only CUDA meets the target.
