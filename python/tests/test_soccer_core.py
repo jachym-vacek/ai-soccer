@@ -72,3 +72,19 @@ def test_scripted_bot_beats_random_agent():
         # Count Goals up to the end of each Match (scores reset after done).
         goals += np.where(done[:, None], 0, env.scores() - scores_before).sum(axis=0)
     assert goals[0] > goals[1]
+
+
+def test_previous_scores_hold_each_ended_matchs_final_score():
+    env = soccer_core.BatchEnv(16, config="[rules]\nmatch_seconds = 30.0\n", seed=0)
+    env.reset()
+    assert env.previous_scores().shape == (16, 2)
+    assert (env.previous_scores() == 0).all()
+    for _ in range(15 * 30):
+        bot = env.scripted_bot_actions()
+        rnd = env.random_actions()
+        actions = np.concatenate([bot[:, :1], rnd[:, 1:]], axis=1)
+        last = env.scores()
+        _, _, done = env.step(np.ascontiguousarray(actions))
+    assert done.all() and (env.scores() == 0).all()
+    final = env.previous_scores()
+    assert (final >= last).all() and final.sum() > 0

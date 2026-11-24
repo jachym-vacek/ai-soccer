@@ -167,7 +167,7 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
 
             before = env.scores()
             obs_np, rew_np, done_np = env.step(actions)
-            goals += int((env.scores() - before)[~done_np].sum())
+            goals += goals_scored(before, env.scores(), env.previous_scores(), done_np)
             rew_buf[step] = torch.from_numpy(rew_np)
             next_obs = torch.tensor(obs_np, device=device)
             next_done = torch.tensor(done_np, dtype=torch.float32, device=device)
@@ -316,6 +316,14 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
         wall_seconds=time.perf_counter() - t_start,
         net=net,
     )
+
+
+def goals_scored(before, after, ended, done) -> int:
+    """Goals scored in one Decision Step, from Scores `[n, 2]` before and
+    after it. A Match that ended (`done`) has restarted at 0-0, so its Goals
+    are counted against the Score it `ended` with."""
+    final = np.where(done[:, None], ended, after).astype(np.int64)
+    return int((final - before).sum())
 
 
 def steps_per_match(exp: Experiment) -> float:

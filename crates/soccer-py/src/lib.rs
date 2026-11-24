@@ -173,6 +173,21 @@ impl BatchEnv {
             .reshape([self.inner.n_matches(), 2])
             .expect("shape matches")
     }
+
+    /// Score each Match's previous Match ended with, uint32 `[n, 2]`: after
+    /// a step with `done`, the final Score of the Match that just ended
+    /// (`scores()` already shows the new Match). Zeros before any Match ends.
+    fn previous_scores<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<u32>> {
+        let flat: Vec<u32> = self
+            .inner
+            .envs()
+            .iter()
+            .flat_map(|e| e.previous_score())
+            .collect();
+        PyArray1::from_vec(py, flat)
+            .reshape([self.inner.n_matches(), 2])
+            .expect("shape matches")
+    }
 }
 
 impl BatchEnv {

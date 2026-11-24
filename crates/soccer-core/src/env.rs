@@ -21,6 +21,8 @@ pub struct Env {
     world_actions: Vec<Action>,
     /// Per Player, its distance to the Ball before the current Tick.
     dist_before: Vec<f32>,
+    /// Score of the Match the last reset replaced.
+    previous_score: [u32; 2],
 }
 
 impl Env {
@@ -33,6 +35,7 @@ impl Env {
             shaping_scale: 1.0,
             world_actions: vec![Action::IDLE; p],
             dist_before: vec![0.0; p],
+            previous_score: [0, 0],
             m,
         };
         env.fill_frames();
@@ -56,8 +59,16 @@ impl Env {
         self.shaping_scale = scale;
     }
 
+    /// Score [Home, Away] of the Match the last reset replaced, e.g. the
+    /// final Score of the Match that just ended in [`Env::step`]. [0, 0]
+    /// before any reset.
+    pub fn previous_score(&self) -> [u32; 2] {
+        self.previous_score
+    }
+
     /// Start a new Match at Kickoff and write its first stacked Observations.
     pub fn reset(&mut self, obs: &mut [f32]) {
+        self.previous_score = self.m.score;
         self.m = Match::new(&self.m.config);
         self.fill_frames();
         self.write_obs(obs);
