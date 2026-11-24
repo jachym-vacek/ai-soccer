@@ -1,0 +1,127 @@
+//! The Viewer's Match and everything driving it, independent of graphics.
+
+use crate::HumanInput;
+use crate::agent::{self, Agent, AgentChoice};
+use soccer_core::{Action, Config, Match, TICKS_PER_SECOND, Team};
+
+/// Most Ticks simulated per [`Session::advance`] call, so a slow frame at
+/// high speed cannot snowball.
+const MAX_TICKS_PER_ADVANCE: f64 = 20_000.0;
+
+pub struct Session {
+    m: Match,
+    choices: [AgentChoice; 2],
+    agents: [Box<dyn Agent>; 2],
+    seed: u64,
+    /// World-frame Actions currently being repeated, one per Player.
+    actions: Vec<Action>,
+    /// Ticks since the last Decision Step.
+    since_decision: u32,
+    /// Fractional Ticks owed by [`Session::advance`].
+    owed: f64,
+    pub paused: bool,
+    /// Simulated seconds per real second.
+    pub speed: f32,
+    /// What the Human is currently pressing.
+    pub human: HumanInput,
+}
+
+impl Session {
+    /// A Scripted Bot (Home) vs Random (Away) Match at Kickoff.
+    pub fn new(config: Config, seed: u64) -> Session {
+        let choices = [AgentChoice::ScriptedBot, AgentChoice::Random];
+        let m = Match::new(&config);
+        Session {
+            actions: vec![Action::IDLE; m.players.len()],
+            m,
+            agents: [
+                agent::build(&choices[0], seed),
+                agent::build(&choices[1], seed + 1),
+            ],
+            choices,
+            seed,
+            since_decision: 0,
+            owed: 0.0,
+            paused: false,
+            speed: 1.0,
+            human: HumanInput::default(),
+        }
+    }
+
+    pub fn state(&self) -> &Match {
+        &self.m
+    }
+
+    /// The world-frame Action each Player is currently repeating.
+    pub fn actions(&self) -> &[Action] {
+        &self.actions
+    }
+
+    pub fn agent(&self, team: Team) -> &AgentChoice {
+        &self.choices[team.index()]
+    }
+
+    /// Give `team` a new Agent. Only one Team can be Human: the other Team
+    /// falls back to the Scripted Bot.
+    pub fn set_agent(&mut self, team: Team, choice: AgentChoice) {
+        if choice == AgentChoice::Human && self.choices[team.opponent().index()] == choice {
+            self.replace(team.opponent(), AgentChoice::ScriptedBot);
+        }
+        self.replace(team, choice);
+    }
+
+    fn replace(&mut self, team: Team, choice: AgentChoice) {
+        let i = team.index();
+        self.agents[i] = agent::build(&choice, self.seed + i as u64);
+        self.choices[i] = choice;
+    }
+
+    /// The Match timer ran out.
+    pub fn finished(&self) -> bool {
+        self.m.is_over()
+    }
+
+    /// Simulated seconds left on the Match clock.
+    pub fn clock_seconds(&self) -> f32 {
+        let left = self.m.config.match_ticks().saturating_sub(self.m.ticks);
+        left as f32 / TICKS_PER_SECOND as f32
+    }
+
+    /// Start a fresh Match at Kickoff with the same Agents and settings.
+    pub fn new_match(&mut self) {
+        self.m = Match::new(&self.m.config);
+        self.actions = vec![Action::IDLE; self.m.players.len()];
+        self.since_decision = 0;
+        self.owed = 0.0;
+    }
+
+    /// Advance by `real_seconds` of wall-clock time at the current speed.
+    pub fn advance(&mut self, real_seconds: f32) {
+        if self.paused {
+            return;
+        }
+        self.owed += real_seconds as f64 * self.speed as f64 * TICKS_PER_SECOND as f64;
+        let n = self.owed.floor().min(MAX_TICKS_PER_ADVANCE);
+        self.owed = (self.owed - n).min(1.0);
+        for _ in 0..n as u32 {
+            self.step_tick();
+        }
+    }
+
+    /// Simulate exactly one Tick (unless the Match is over), consulting the
+    /// Agents first if it is a Decision Step.
+    pub fn step_tick(&mut self) {
+        if self.finished() {
+            return;
+        }
+        if self.since_decision == 0 {
+            let human = self.human.action();
+            for (i, a) in self.actions.iter_mut().enumerate() {
+                let team = self.m.players[i].team;
+                *a = self.agents[team.index()].act(&self.m, i, human);
+            }
+        }
+        self.m.tick(&self.actions);
+        self.since_decision = (self.since_decision + 1) % self.m.config.rules.decision_interval_ticks;
+    }
+}

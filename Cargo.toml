@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/soccer-core", "crates/soccer-py"]
+members = ["crates/soccer-core", "crates/soccer-py", "crates/viewer"]
 
 [workspace.package]
 edition = "2024"
