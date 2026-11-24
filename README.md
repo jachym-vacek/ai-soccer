@@ -1,0 +1,49 @@
+# ai-soccer
+
+Neural-network Agents learn top-down 2D soccer through Self-play. See
+[docs/SPEC.md](docs/SPEC.md) and [GLOSSARY.md](GLOSSARY.md).
+
+## Layout
+
+- `crates/soccer-core`: the simulation (physics, rules, Rays, Observations, rewards,
+  Scripted Bot and Random Agents, batched parallel env). Pure Rust.
+- `crates/soccer-py`: PyO3 bindings, built with maturin into the Python module `soccer_core`.
+- `python/`: uv-managed Python environment (training arrives in Milestone 3).
+
+## Develop
+
+```sh
+cargo test                                   # Rust tests
+cd python && uv sync && uv run pytest        # builds the bindings, runs Python tests
+```
+
+Config is TOML with `physics`, `rules`, `sensors` and `rewards` sections; any field you
+leave out comes from the preset for `rules.team_size` (`Config::preset` in
+`crates/soccer-core/src/config.rs`). Unknown keys are errors.
+
+```python
+import soccer_core
+env = soccer_core.BatchEnv(1024, config="[rules]\nteam_size = 1\n", seed=0)
+obs = env.reset()                                  # float32 [matches, players, obs_len]
+obs, rew, done = env.step(env.random_actions())    # actions: int64 [matches, players, 2]
+```
+
+Actions and Observations are in each Player's mirrored frame (its Team attacks +x).
+Output arrays are reused in place on every call (zero-copy); copy them to keep them.
+
+## Throughput benchmark
+
+```sh
+cargo run --release -p soccer-core --example bench -- 1024 5 1   # Rust only
+cd python && uv run python scripts/bench_sim.py --matches 1024   # through Python
+```
+
+Measured 2026-11-24 on the 8-core dev laptop (Windows 11), Random Actions, full
+Observations every Decision Step (target: ≥ 1M 1v1 Ticks/s):
+
+| Setup                          | Ticks/s | Decision Steps/s per Player |
+|--------------------------------|--------:|----------------------------:|
+| Rust, 1v1, 1024 Matches        | 8.0M    | 4.0M                        |
+| Python, 1v1, 1024 Matches      | 6.6M    | 3.3M                        |
+| Python, 1v1, 4096 Matches      | 4.9M    | 2.4M                        |
+| Python, 3v3, 1024 Matches      | 1.6M    | 2.5M                        |
