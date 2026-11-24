@@ -1,0 +1,14 @@
+[package]
+name = "soccer-py"
+edition.workspace = true
+version.workspace = true
+
+[lib]
+name = "soccer_core"
+crate-type = ["cdylib"]
+
+[dependencies]
+# Renamed: this cdylib itself must be called `soccer_core` for Python.
+sim = { package = "soccer-core", path = "../soccer-core" }
+pyo3 = "0.30"
+numpy = "0.30"

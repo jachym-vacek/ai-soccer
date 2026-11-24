@@ -1,0 +1,19 @@
+[project]
+name = "ai-soccer"
+version = "0.1.0"
+description = "Self-play training for ai-soccer"
+requires-python = ">=3.14,<3.15"
+dependencies = ["numpy>=2", "soccer-core"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+# The training package (ai_soccer/) arrives with Milestone 3.
+package = false
+
+[tool.uv.sources]
+soccer-core = { path = "../crates/soccer-py" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
