@@ -80,6 +80,7 @@ pub struct Match {
     pub ticks: u32,
     stalemate_anchor: Vec2,
     stalemate_ticks: u32,
+    pub(crate) ray_dirs: Vec<Vec2>,
 }
 
 impl Match {
@@ -100,6 +101,7 @@ impl Match {
             ticks: 0,
             stalemate_anchor: Vec2::ZERO,
             stalemate_ticks: 0,
+            ray_dirs: crate::observation::ray_directions(config.sensors.rays),
         };
         m.kickoff();
         m

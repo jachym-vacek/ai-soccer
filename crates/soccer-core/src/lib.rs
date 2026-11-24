@@ -3,6 +3,7 @@
 
 mod action;
 pub mod config;
+pub mod observation;
 mod sim;
 mod vec2;
 
