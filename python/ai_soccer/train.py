@@ -26,6 +26,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import soccer_core
 import torch
 from torch import nn
 
@@ -238,7 +239,7 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
             writer.add_scalar("charts/shaping_scale", scale, g)
             writer.add_scalar("charts/pool_size", len(pool), g)
             writer.add_scalar("rollout/mean_learner_reward", rew_buf[m].mean().item(), g)
-            writer.add_scalar("rollout/goals_per_match", goals / max(1e-9, N * T / _steps_per_match(exp)), g)
+            writer.add_scalar("rollout/goals_per_match", goals / max(1e-9, N * T / steps_per_match(exp)), g)
             writer.add_scalar("rollout/matches_finished", matches_finished, g)
             writer.add_scalar("losses/value_loss", v_loss.item(), g)
             writer.add_scalar("losses/policy_loss", pg_loss.item(), g)
@@ -317,9 +318,10 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
     )
 
 
-def _steps_per_match(exp: Experiment) -> float:
+def steps_per_match(exp: Experiment) -> float:
+    """Decision Steps in one full Match."""
     rules = exp.sim["rules"]
-    return rules["match_seconds"] * 60 / rules["decision_interval_ticks"]
+    return rules["match_seconds"] * soccer_core.TICKS_PER_SECOND / rules["decision_interval_ticks"]
 
 
 def main() -> None:

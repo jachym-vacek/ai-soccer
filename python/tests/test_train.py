@@ -72,3 +72,10 @@ def test_evaluate_checkpoint_plays_the_latest_checkpoint_of_a_run(tmp_path):
 
     name, _ = evaluate_checkpoint(run, checkpoint="ckpt_000002", n_matches=2, seed=0)
     assert name == "ckpt_000002"
+
+
+def test_steps_per_match_counts_decision_steps_in_one_match():
+    from ai_soccer.train import steps_per_match
+
+    exp = load_experiment("[rules]\nmatch_seconds = 30.0\ndecision_interval_ticks = 6\n")
+    assert steps_per_match(exp) == 300  # 30 s x 60 Ticks/s / 6
