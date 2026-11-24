@@ -13,7 +13,8 @@ pub struct Session {
     choices: [AgentChoice; 2],
     agents: [Box<dyn Agent>; 2],
     seed: u64,
-    /// The config the Viewer started with, restored by `reset_config`.
+    /// The config the Viewer started with (or last loaded), restored by
+    /// `reset_config`.
     base: Config,
     /// World-frame Actions currently being repeated, one per Player.
     actions: Vec<Action>,
@@ -37,8 +38,8 @@ impl Session {
             actions: vec![Action::IDLE; m.players.len()],
             m,
             agents: [
-                agent::build(&choices[0], seed),
-                agent::build(&choices[1], seed + 1),
+                agent::build(&choices[0], seed).expect("built-in Agent"),
+                agent::build(&choices[1], seed + 1).expect("built-in Agent"),
             ],
             choices,
             seed,
@@ -65,18 +66,35 @@ impl Session {
     }
 
     /// Give `team` a new Agent. Only one Team can be Human: the other Team
-    /// falls back to the Scripted Bot.
-    pub fn set_agent(&mut self, team: Team, choice: AgentChoice) {
-        if choice == AgentChoice::Human && self.choices[team.opponent().index()] == choice {
-            self.replace(team.opponent(), AgentChoice::ScriptedBot);
+    /// falls back to the Scripted Bot. If the Agent cannot be built (e.g. a
+    /// Checkpoint file is missing or invalid), nothing changes.
+    pub fn set_agent(&mut self, team: Team, choice: AgentChoice) -> Result<(), String> {
+        let i = team.index();
+        self.agents[i] = agent::build(&choice, self.seed + i as u64)?;
+        self.choices[i] = choice;
+        let other = team.opponent().index();
+        if self.choices[i] == AgentChoice::Human && self.choices[other] == AgentChoice::Human {
+            self.agents[other] = agent::build(&AgentChoice::ScriptedBot, 0)?;
+            self.choices[other] = AgentChoice::ScriptedBot;
         }
-        self.replace(team, choice);
+        Ok(())
     }
 
-    fn replace(&mut self, team: Team, choice: AgentChoice) {
-        let i = team.index();
-        self.agents[i] = agent::build(&choice, self.seed + i as u64);
-        self.choices[i] = choice;
+    /// Let follow-latest Agents pick up Checkpoints written since the last call.
+    pub fn refresh_checkpoints(&mut self) {
+        for a in &mut self.agents {
+            a.refresh();
+        }
+    }
+
+    /// The Checkpoint `team`'s Agent is playing, if it plays one.
+    pub fn checkpoint_in_use(&self, team: Team) -> Option<String> {
+        self.agents[team.index()].checkpoint()
+    }
+
+    /// Why `team`'s Agent cannot play properly right now, if it cannot.
+    pub fn agent_problem(&self, team: Team) -> Option<String> {
+        self.agents[team.index()].problem()
     }
 
     /// The Match timer ran out.
@@ -127,7 +145,15 @@ impl Session {
         self.since_decision %= self.m.config.rules.decision_interval_ticks;
     }
 
-    /// Back to the config the Viewer started with.
+    /// Use `config` (e.g. a run's frozen config, so its Checkpoints see the
+    /// sensors they were trained with) and make it what `reset_config`
+    /// returns to.
+    pub fn load_config(&mut self, config: Config) {
+        self.base = config.clone();
+        self.apply_config(config);
+    }
+
+    /// Back to the config the Viewer started with (or last loaded).
     pub fn reset_config(&mut self) {
         self.apply_config(self.base.clone());
     }

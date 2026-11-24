@@ -5,11 +5,16 @@ use egui_macroquad::egui;
 use macroquad::prelude::*;
 use soccer_core::observation::RayKind;
 use soccer_core::{Config, Match, Team};
-use viewer::{AgentChoice, HumanInput, Session, ray_overlay};
+use std::path::PathBuf;
+use viewer::{
+    AgentChoice, CheckpointFile, HumanInput, RatingEntry, Run, Session, list_runs, ray_overlay,
+};
 
 const PANEL_WIDTH: f32 = 300.0;
 /// Drawn depth of each Goal behind its line, in metres.
 const GOAL_DEPTH: f32 = 1.0;
+/// How often (real seconds) to re-read the runs folder and follow-latest runs.
+const REFRESH_SECONDS: f64 = 2.0;
 
 fn window_conf() -> Conf {
     Conf {
@@ -33,18 +38,78 @@ enum RaysFor {
 struct Ui {
     rays: RaysFor,
     actions: bool,
+    /// Folder holding the training runs (`runs/` by default).
+    runs_root: PathBuf,
+    runs: Vec<String>,
+    /// The selected run: its config is applied and its Checkpoints listed.
+    run: Option<Run>,
+    checkpoints: Vec<CheckpointFile>,
+    leaderboard: Vec<RatingEntry>,
+    error: Option<String>,
+    last_refresh: f64,
+}
+
+impl Ui {
+    /// Re-read the runs folder and the selected run's Checkpoints and Ratings.
+    fn refresh(&mut self) {
+        self.runs = list_runs(&self.runs_root);
+        if let Some(run) = &self.run {
+            self.checkpoints = run.checkpoints();
+            self.leaderboard = run.leaderboard();
+        }
+        self.last_refresh = get_time();
+    }
+
+    fn select_run(&mut self, s: &mut Session, name: &str) {
+        match Run::open(&self.runs_root.join(name)) {
+            Ok(run) => {
+                s.load_config(run.config.clone());
+                self.run = Some(run);
+                self.error = None;
+            }
+            Err(e) => self.error = Some(e),
+        }
+        self.refresh();
+    }
+}
+
+/// `viewer [RUNS_DIR] [RUN]`: where training runs live (default `runs`) and
+/// optionally which run to select at start.
+fn parse_args() -> (PathBuf, Option<String>) {
+    let mut args = std::env::args().skip(1);
+    let root = args
+        .next()
+        .map(PathBuf::from)
+        .unwrap_or_else(|| "runs".into());
+    (root, args.next())
 }
 
 #[macroquad::main(window_conf)]
 async fn main() {
     let mut session = Session::new(Config::preset(1), 0);
+    let (runs_root, initial_run) = parse_args();
     let mut ui_state = Ui {
         rays: RaysFor::Off,
         actions: false,
+        runs_root,
+        runs: vec![],
+        run: None,
+        checkpoints: vec![],
+        leaderboard: vec![],
+        error: None,
+        last_refresh: 0.0,
     };
+    ui_state.refresh();
+    if let Some(name) = initial_run {
+        ui_state.select_run(&mut session, &name);
+    }
     let mut pad = gilrs::Gilrs::new().ok();
 
     loop {
+        if get_time() - ui_state.last_refresh > REFRESH_SECONDS {
+            ui_state.refresh();
+            session.refresh_checkpoints();
+        }
         let mut wants_keyboard = false;
         egui_macroquad::ui(|ctx| {
             controls(ctx, &mut session, &mut ui_state);
@@ -129,9 +194,15 @@ fn controls(ctx: &egui::Context, s: &mut Session, ui_state: &mut Ui) {
                 );
 
                 ui.separator();
+                run_picker(ui, s, ui_state);
+
+                ui.separator();
                 ui.label("Agents");
                 for team in [Team::Home, Team::Away] {
-                    agent_picker(ui, s, team);
+                    agent_picker(ui, s, ui_state, team);
+                }
+                if let Some(e) = &ui_state.error {
+                    ui.colored_label(egui::Color32::LIGHT_RED, e);
                 }
                 ui.small("Human: WASD / arrows to move, Space / J to Kick, or a gamepad.");
 
@@ -156,6 +227,9 @@ fn controls(ctx: &egui::Context, s: &mut Session, ui_state: &mut Ui) {
 
                 ui.separator();
                 settings(ui, s);
+
+                ui.separator();
+                leaderboard(ui, ui_state);
             });
         });
 }
@@ -168,20 +242,92 @@ fn rays_label(r: RaysFor) -> String {
     }
 }
 
-fn agent_picker(ui: &mut egui::Ui, s: &mut Session, team: Team) {
+fn run_picker(ui: &mut egui::Ui, s: &mut Session, ui_state: &mut Ui) {
+    let current = ui_state.run.as_ref().map(|r| r.name.clone());
+    let mut picked = current.clone();
+    egui::ComboBox::from_label("Run")
+        .selected_text(current.as_deref().unwrap_or("(none)"))
+        .show_ui(ui, |ui| {
+            for name in &ui_state.runs {
+                ui.selectable_value(&mut picked, Some(name.clone()), name);
+            }
+        });
+    if ui_state.runs.is_empty() {
+        ui.small(format!("No runs in {}", ui_state.runs_root.display()));
+    }
+    if picked != current
+        && let Some(name) = picked
+    {
+        ui_state.select_run(s, &name);
+    }
+    if ui_state.run.is_some() {
+        ui.small("The run's config is applied, so its Checkpoints see the sensors they were trained with.");
+    }
+}
+
+fn agent_picker(ui: &mut egui::Ui, s: &mut Session, ui_state: &mut Ui, team: Team) {
     let current = s.agent(team).clone();
     let mut picked = current.clone();
+    let mut text = current.label();
+    if let AgentChoice::FollowLatest { .. } = current {
+        let using = s.checkpoint_in_use(team);
+        text = format!("{text} ({})", using.as_deref().unwrap_or("none yet"));
+    }
     egui::ComboBox::from_label(format!("{team:?}"))
-        .selected_text(current.label())
+        .selected_text(text)
         .show_ui(ui, |ui| {
             for choice in AgentChoice::builtins() {
                 let label = choice.label();
                 ui.selectable_value(&mut picked, choice, label);
             }
+            if let Some(run) = &ui_state.run {
+                let latest = AgentChoice::FollowLatest {
+                    run: run.dir.clone(),
+                };
+                let label = latest.label();
+                ui.selectable_value(&mut picked, latest, label);
+                for c in ui_state.checkpoints.iter().rev() {
+                    let choice = AgentChoice::Checkpoint {
+                        run: run.dir.clone(),
+                        name: c.name.clone(),
+                    };
+                    ui.selectable_value(&mut picked, choice, &c.name);
+                }
+            }
         });
     if picked != current {
-        s.set_agent(team, picked);
+        ui_state.error = s.set_agent(team, picked).err();
     }
+    if let Some(p) = s.agent_problem(team) {
+        ui.colored_label(egui::Color32::YELLOW, format!("{team:?}: {p}"));
+    }
+}
+
+fn leaderboard(ui: &mut egui::Ui, ui_state: &Ui) {
+    let Some(run) = &ui_state.run else { return };
+    egui::CollapsingHeader::new(format!("Leaderboard: {}", run.name))
+        .default_open(true)
+        .show(ui, |ui| {
+            if ui_state.leaderboard.is_empty() {
+                ui.label("No Ratings yet.");
+                return;
+            }
+            let pct = |v: Option<f64>| v.map(|v| format!("{:.0}%", v * 100.0)).unwrap_or_default();
+            egui::Grid::new("leaderboard").striped(true).show(ui, |ui| {
+                for h in ["", "Elo", "vs Random", "vs Bot"] {
+                    ui.strong(h);
+                }
+                ui.end_row();
+                for r in &ui_state.leaderboard {
+                    ui.label(&r.name);
+                    ui.label(format!("{:.0}", r.elo));
+                    ui.label(pct(r.win_rate_vs_random));
+                    ui.label(pct(r.win_rate_vs_scripted_bot));
+                    ui.end_row();
+                }
+            });
+            ui.small("Win rates from the run's evaluation Matches when each Checkpoint was saved.");
+        });
 }
 
 /// Sliders over a copy of the Viewer's config; never saved to disk.

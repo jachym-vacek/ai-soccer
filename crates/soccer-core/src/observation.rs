@@ -41,6 +41,46 @@ pub fn observation_len(config: &Config) -> usize {
     frame_len(config) * config.sensors.frame_stack as usize
 }
 
+/// One Player's stacked Observation, built the same way [`crate::Env`] builds
+/// it: at the start every slot holds the first frame; each Decision Step drops
+/// the oldest frame and appends the current one. Frames are oldest first.
+#[derive(Clone, Debug)]
+pub struct FrameStack {
+    frame: usize,
+    stacked: Vec<f32>,
+}
+
+impl FrameStack {
+    /// A stack filled with `player`'s current frame.
+    pub fn new(m: &Match, player: usize) -> FrameStack {
+        let frame = frame_len(&m.config);
+        let mut stacked = vec![0.0; observation_len(&m.config)];
+        m.observe(player, &mut stacked[..frame]);
+        let (first, rest) = stacked.split_at_mut(frame);
+        for chunk in rest.chunks_exact_mut(frame) {
+            chunk.copy_from_slice(first);
+        }
+        FrameStack { frame, stacked }
+    }
+
+    /// Drop the oldest frame and append `player`'s current one. If the
+    /// Observation layout changed (new sensor config), start afresh.
+    pub fn push(&mut self, m: &Match, player: usize) {
+        if self.stacked.len() != observation_len(&m.config) || self.frame != frame_len(&m.config) {
+            *self = FrameStack::new(m, player);
+            return;
+        }
+        self.stacked.copy_within(self.frame.., 0);
+        let start = self.stacked.len() - self.frame;
+        m.observe(player, &mut self.stacked[start..]);
+    }
+
+    /// The stacked Observation, as given to a Policy.
+    pub fn observation(&self) -> &[f32] {
+        &self.stacked
+    }
+}
+
 pub(crate) fn ray_directions(rays: u32) -> Vec<Vec2> {
     (0..rays)
         .map(|k| {
