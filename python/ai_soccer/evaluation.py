@@ -1,12 +1,22 @@
-"""Evaluation Matches: whole Matches between Agents, Goal Rewards only."""
+"""Evaluation Matches: whole Matches between Agents, Goal Rewards only.
+
+Evaluate a Checkpoint of a run against Random and the Scripted Bot:
+
+    uv run python -m ai_soccer.evaluation ../runs/my-run [--checkpoint ckpt_000100] [--matches 64]
+"""
 
 from __future__ import annotations
 
+import argparse
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
+import torch
 
-from .config import Experiment
+from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
+from .config import Experiment, NetworkConfig, load_experiment_file
+from .policy import ActorCritic
 
 
 def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
@@ -93,3 +103,45 @@ def evaluate(exp: Experiment, candidate, opponents: dict, n_matches: int, seed: 
             scores=s.tolist(),
         )
     return out
+
+
+def evaluate_checkpoint(
+    run_dir, checkpoint: str | None = None, n_matches: int = 64, seed: int = 0, device: str = "cpu"
+) -> tuple[str, dict[str, EvalResult]]:
+    """Play a run's Checkpoint (default: the latest) against Random and the
+    Scripted Bot under the run's frozen config. Returns (Checkpoint name, results)."""
+    run_dir = Path(run_dir)
+    ckpts = sorted((run_dir / "checkpoints").glob("ckpt_*.pt"))
+    if checkpoint is None:
+        if not ckpts:
+            raise FileNotFoundError(f"no Checkpoints in {run_dir / 'checkpoints'}")
+        path = ckpts[-1]
+    else:
+        path = run_dir / "checkpoints" / f"{checkpoint}.pt"
+    exp = load_experiment_file(run_dir / "config.toml")
+    state = torch.load(path, map_location=device, weights_only=True)
+    net = ActorCritic(state["obs_len"], NetworkConfig(**state["network"])).to(device)
+    net.load_state_dict(state["model"])
+    net.eval()
+    opponents = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}
+    return path.stem, evaluate(exp, PolicyAgent(net, device), opponents, n_matches, seed)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Evaluate a Checkpoint against Random and the Scripted Bot")
+    ap.add_argument("run_dir", help="run folder, e.g. ../runs/my-run")
+    ap.add_argument("--checkpoint", help="Checkpoint name (default: latest), e.g. ckpt_000100")
+    ap.add_argument("--matches", type=int, default=64, help="evaluation Matches per opponent")
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--device", default="cpu")
+    args = ap.parse_args()
+    name, results = evaluate_checkpoint(args.run_dir, args.checkpoint, args.matches, args.seed, args.device)
+    for opp, r in results.items():
+        print(
+            f"{name} vs {opp}: win rate {r.win_rate:.3f} (W{r.wins} D{r.draws} L{r.losses}), "
+            f"goals {r.goals_for}-{r.goals_against}"
+        )
+
+
+if __name__ == "__main__":
+    main()

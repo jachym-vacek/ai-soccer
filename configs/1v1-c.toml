@@ -1,0 +1,17 @@
+# 1v1 run C: longer budget sized for ~30 min on a GTX 1650 Ti, and a larger
+# Scripted Bot share in matchmaking so the learner sees a competent opponent.
+[rules]
+team_size = 1
+
+[training]
+device = "cuda"
+matches = 512
+rollout_steps = 128
+minibatches = 4
+total_decision_steps = 100_000_000
+
+[selfplay]
+checkpoint_interval = 50
+latest_ratio = 0.55
+past_ratio = 0.2
+scripted_bot_ratio = 0.25

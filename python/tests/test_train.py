@@ -56,3 +56,19 @@ def test_same_seed_and_config_give_identical_weights(tmp_path):
     b = train(load_experiment(TINY), tmp_path / "b", max_iterations=2)
     for (ka, va), (kb, vb) in zip(a.net.state_dict().items(), b.net.state_dict().items()):
         assert ka == kb and torch.equal(va, vb)
+
+
+def test_evaluate_checkpoint_plays_the_latest_checkpoint_of_a_run(tmp_path):
+    from ai_soccer.evaluation import evaluate_checkpoint
+
+    run = tmp_path / "tiny"
+    train(load_experiment(TINY), run, max_iterations=4)
+
+    name, results = evaluate_checkpoint(run, n_matches=6, seed=0)
+    assert name == "ckpt_000004"
+    assert set(results) == {"random", "scripted_bot"}
+    for r in results.values():
+        assert r.wins + r.draws + r.losses == 6
+
+    name, _ = evaluate_checkpoint(run, checkpoint="ckpt_000002", n_matches=2, seed=0)
+    assert name == "ckpt_000002"
