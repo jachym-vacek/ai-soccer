@@ -9,7 +9,8 @@ Neural-network Agents learn top-down 2D soccer through Self-play. See
   Scripted Bot and Random Agents, batched parallel env). Pure Rust.
 - `crates/soccer-py`: PyO3 bindings, built with maturin into the Python module `soccer_core`.
 - `crates/viewer`: macroquad + egui desktop Viewer running soccer-core directly.
-- `python/`: uv-managed Python environment (training arrives in Milestone 3).
+- `python/ai_soccer`: PPO Self-play training (uv-managed; PyTorch with CUDA 12.6 wheels).
+- `configs/`: experiment TOML files.
 
 ## Develop
 
