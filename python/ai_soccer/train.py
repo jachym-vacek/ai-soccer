@@ -33,7 +33,7 @@ from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from .config import Experiment, load_experiment_file
 from .evaluation import evaluate
 from .files import write_atomic
-from .policy import ActorCritic
+from .policy import ActorCritic, load_policy
 from .selfplay import LATEST, SCRIPTED_BOT, Matchmaker, Ratings, shaping_scale
 from .weights import export_policy
 
@@ -98,10 +98,7 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
     writer = SummaryWriter(str(run_dir / "tb"))
 
     def pool_policy(i: int) -> ActorCritic:
-        m = ActorCritic(O, exp.network).to(device)
-        m.actor.load_state_dict(pool[i])
-        m.eval()
-        return m
+        return load_policy(O, exp.network, pool[i], device, actor_only=True)
 
     obs_buf = torch.zeros((T, N, P, O), device=device)
     act_buf = torch.zeros((T, N, P, 2), dtype=torch.long, device=device)
