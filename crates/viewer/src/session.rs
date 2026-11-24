@@ -13,6 +13,8 @@ pub struct Session {
     choices: [AgentChoice; 2],
     agents: [Box<dyn Agent>; 2],
     seed: u64,
+    /// The config the Viewer started with, restored by `reset_config`.
+    base: Config,
     /// World-frame Actions currently being repeated, one per Player.
     actions: Vec<Action>,
     /// Ticks since the last Decision Step.
@@ -40,6 +42,7 @@ impl Session {
             ],
             choices,
             seed,
+            base: config,
             since_decision: 0,
             owed: 0.0,
             paused: false,
@@ -93,6 +96,40 @@ impl Session {
         self.actions = vec![Action::IDLE; self.m.players.len()];
         self.since_decision = 0;
         self.owed = 0.0;
+    }
+
+    /// The Viewer's own config: what its Match currently runs with. Never
+    /// written anywhere, so changes affect this Match only.
+    pub fn config(&self) -> &Config {
+        &self.m.config
+    }
+
+    /// Run the Match with `config` from now on. Changes take effect
+    /// immediately; a new Team size starts a new Match.
+    pub fn apply_config(&mut self, config: Config) {
+        if config.rules.team_size != self.m.config.rules.team_size {
+            self.m.config = config;
+            self.new_match();
+            return;
+        }
+        if config.sensors.rays != self.m.config.sensors.rays {
+            // Ray directions are fixed when a Match is built: rebuild it and
+            // carry the State over.
+            let mut m = Match::new(&config);
+            m.ball = self.m.ball;
+            m.players.clone_from(&self.m.players);
+            m.score = self.m.score;
+            m.ticks = self.m.ticks;
+            self.m = m;
+        } else {
+            self.m.config = config;
+        }
+        self.since_decision %= self.m.config.rules.decision_interval_ticks;
+    }
+
+    /// Back to the config the Viewer started with.
+    pub fn reset_config(&mut self) {
+        self.apply_config(self.base.clone());
     }
 
     /// Advance by `real_seconds` of wall-clock time at the current speed.
