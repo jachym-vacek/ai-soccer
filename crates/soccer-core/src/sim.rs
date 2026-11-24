@@ -30,6 +30,13 @@ impl Team {
             Team::Away => -1.0,
         }
     }
+    /// Convert an Action from this Team's mirrored frame to the world frame.
+    pub fn to_world(self, a: Action) -> Action {
+        match self {
+            Team::Home => a,
+            Team::Away => a.mirrored(),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]

@@ -62,3 +62,27 @@ fn reset_restores_the_config_the_viewer_started_with() {
     s.reset_config();
     assert_eq!(s.config(), &base);
 }
+
+#[test]
+fn team_size_slider_moves_the_match_to_that_team_sizes_preset_pitch() {
+    let mut s = Session::new(Config::preset(1), 0);
+    let mut c = s.config().clone();
+    c.physics.kick_impulse = 9.0;
+    s.apply_config(c);
+
+    s.set_team_size(3);
+    let p = &s.config().physics;
+    assert_eq!(
+        (p.pitch_width, p.pitch_height, p.goal_width),
+        (40.0, 26.0, 7.0)
+    );
+    assert_eq!(p.kick_impulse, 9.0, "other settings are kept");
+    assert_eq!(s.state().players.len(), 6);
+
+    s.set_team_size(1);
+    let p = &s.config().physics;
+    assert_eq!(
+        (p.pitch_width, p.pitch_height, p.goal_width),
+        (24.0, 16.0, 5.0)
+    );
+}

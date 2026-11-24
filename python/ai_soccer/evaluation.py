@@ -16,7 +16,7 @@ import torch
 
 from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from .config import Experiment, NetworkConfig, load_experiment_file
-from .policy import ActorCritic
+from .policy import load_policy
 
 
 def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
@@ -120,9 +120,7 @@ def evaluate_checkpoint(
         path = run_dir / "checkpoints" / f"{checkpoint}.pt"
     exp = load_experiment_file(run_dir / "config.toml")
     state = torch.load(path, map_location=device, weights_only=True)
-    net = ActorCritic(state["obs_len"], NetworkConfig(**state["network"])).to(device)
-    net.load_state_dict(state["model"])
-    net.eval()
+    net = load_policy(state["obs_len"], NetworkConfig(**state["network"]), state["model"], device)
     opponents = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}
     return path.stem, evaluate(exp, PolicyAgent(net, device), opponents, n_matches, seed)
 

@@ -145,6 +145,18 @@ impl Session {
         self.since_decision %= self.m.config.rules.decision_interval_ticks;
     }
 
+    /// Change the Team size and move to that Team size's preset Pitch (SPEC
+    /// §2), keeping every other setting. Starts a new Match.
+    pub fn set_team_size(&mut self, team_size: u32) {
+        let preset = Config::preset(team_size);
+        let mut c = self.m.config.clone();
+        c.rules.team_size = preset.rules.team_size;
+        c.physics.pitch_width = preset.physics.pitch_width;
+        c.physics.pitch_height = preset.physics.pitch_height;
+        c.physics.goal_width = preset.physics.goal_width;
+        self.apply_config(c);
+    }
+
     /// Use `config` (e.g. a run's frozen config, so its Checkpoints see the
     /// sensors they were trained with) and make it what `reset_config`
     /// returns to.

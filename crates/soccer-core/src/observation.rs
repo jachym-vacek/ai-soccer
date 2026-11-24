@@ -41,6 +41,17 @@ pub fn observation_len(config: &Config) -> usize {
     frame_len(config) * config.sensors.frame_stack as usize
 }
 
+/// Start a stacked Observation afresh: write `player`'s current frame into
+/// every slot of `stacked` (len = `observation_len`).
+pub fn fill_stack(m: &Match, player: usize, stacked: &mut [f32]) {
+    let frame = frame_len(&m.config);
+    let (first, rest) = stacked.split_at_mut(frame);
+    m.observe(player, first);
+    for chunk in rest.chunks_exact_mut(frame) {
+        chunk.copy_from_slice(first);
+    }
+}
+
 /// One Player's stacked Observation, built the same way [`crate::Env`] builds
 /// it: at the start every slot holds the first frame; each Decision Step drops
 /// the oldest frame and appends the current one. Frames are oldest first.
@@ -55,11 +66,7 @@ impl FrameStack {
     pub fn new(m: &Match, player: usize) -> FrameStack {
         let frame = frame_len(&m.config);
         let mut stacked = vec![0.0; observation_len(&m.config)];
-        m.observe(player, &mut stacked[..frame]);
-        let (first, rest) = stacked.split_at_mut(frame);
-        for chunk in rest.chunks_exact_mut(frame) {
-            chunk.copy_from_slice(first);
-        }
+        fill_stack(m, player, &mut stacked);
         FrameStack { frame, stacked }
     }
 

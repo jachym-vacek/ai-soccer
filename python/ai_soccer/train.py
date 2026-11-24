@@ -19,20 +19,21 @@ from __future__ import annotations
 
 import argparse
 import dataclasses
-import os
 import random
 import time
 from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import soccer_core
 import torch
 from torch import nn
 
 from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from .config import Experiment, load_experiment_file
 from .evaluation import evaluate
-from .policy import ActorCritic
+from .files import write_atomic
+from .policy import ActorCritic, load_policy
 from .selfplay import LATEST, SCRIPTED_BOT, Matchmaker, Ratings, shaping_scale
 from .weights import export_policy
 
@@ -55,12 +56,6 @@ def resolve_device(name: str) -> torch.device:
     if name == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("training.device = 'cuda' but CUDA is not available")
     return torch.device(name)
-
-
-def _save_atomic(obj, path: Path) -> None:
-    tmp = path.with_name(path.name + ".tmp")
-    torch.save(obj, tmp)
-    os.replace(tmp, path)
 
 
 def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print) -> TrainResult:
@@ -103,10 +98,7 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
     writer = SummaryWriter(str(run_dir / "tb"))
 
     def pool_policy(i: int) -> ActorCritic:
-        m = ActorCritic(O, exp.network).to(device)
-        m.actor.load_state_dict(pool[i])
-        m.eval()
-        return m
+        return load_policy(O, exp.network, pool[i], device, actor_only=True)
 
     obs_buf = torch.zeros((T, N, P, O), device=device)
     act_buf = torch.zeros((T, N, P, 2), dtype=torch.long, device=device)
@@ -166,7 +158,7 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
 
             before = env.scores()
             obs_np, rew_np, done_np = env.step(actions)
-            goals += int((env.scores() - before)[~done_np].sum())
+            goals += goals_scored(before, env.scores(), env.previous_scores(), done_np)
             rew_buf[step] = torch.from_numpy(rew_np)
             next_obs = torch.tensor(obs_np, device=device)
             next_done = torch.tensor(done_np, dtype=torch.float32, device=device)
@@ -238,7 +230,7 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
             writer.add_scalar("charts/shaping_scale", scale, g)
             writer.add_scalar("charts/pool_size", len(pool), g)
             writer.add_scalar("rollout/mean_learner_reward", rew_buf[m].mean().item(), g)
-            writer.add_scalar("rollout/goals_per_match", goals / max(1e-9, N * T / _steps_per_match(exp)), g)
+            writer.add_scalar("rollout/goals_per_match", goals / max(1e-9, N * T / steps_per_match(exp)), g)
             writer.add_scalar("rollout/matches_finished", matches_finished, g)
             writer.add_scalar("losses/value_loss", v_loss.item(), g)
             writer.add_scalar("losses/policy_loss", pg_loss.item(), g)
@@ -252,17 +244,15 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
 
         if it % sp.checkpoint_interval == 0:
             name = f"ckpt_{it:06d}"
-            _save_atomic(
-                {
-                    "iteration": it,
-                    "decision_steps": global_steps,
-                    "obs_len": O,
-                    "network": dataclasses.asdict(exp.network),
-                    "model": net.state_dict(),
-                    "optimizer": opt.state_dict(),
-                },
-                ckpt_dir / f"{name}.pt",
-            )
+            checkpoint = {
+                "iteration": it,
+                "decision_steps": global_steps,
+                "obs_len": O,
+                "network": dataclasses.asdict(exp.network),
+                "model": net.state_dict(),
+                "optimizer": opt.state_dict(),
+            }
+            write_atomic(ckpt_dir / f"{name}.pt", lambda tmp: torch.save(checkpoint, tmp))
             export_policy(net, ckpt_dir / f"{name}.policy.bin")
 
             opps: dict[str, object] = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}
@@ -317,9 +307,18 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
     )
 
 
-def _steps_per_match(exp: Experiment) -> float:
+def goals_scored(before, after, ended, done) -> int:
+    """Goals scored in one Decision Step, from Scores `[n, 2]` before and
+    after it. A Match that ended (`done`) has restarted at 0-0, so its Goals
+    are counted against the Score it `ended` with."""
+    final = np.where(done[:, None], ended, after).astype(np.int64)
+    return int((final - before).sum())
+
+
+def steps_per_match(exp: Experiment) -> float:
+    """Decision Steps in one full Match."""
     rules = exp.sim["rules"]
-    return rules["match_seconds"] * 60 / rules["decision_interval_ticks"]
+    return rules["match_seconds"] * soccer_core.TICKS_PER_SECOND / rules["decision_interval_ticks"]
 
 
 def main() -> None:

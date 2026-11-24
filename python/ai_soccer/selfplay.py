@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 
 import numpy as np
 
 from .config import SelfPlayConfig
+from .files import write_atomic
 
 # Opponent ids in a Matchmaker draw; past Checkpoints use their index (>= 0).
 LATEST = -1
@@ -96,10 +96,8 @@ class Ratings:
                 for n in board
             ],
         }
-        path = Path(path)
-        tmp = path.with_name(path.name + ".tmp")
-        tmp.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
-        os.replace(tmp, path)
+        text = json.dumps(data, indent=2) + "\n"
+        write_atomic(path, lambda tmp: tmp.write_text(text, encoding="utf-8"))
 
     @classmethod
     def load(cls, path) -> Ratings:

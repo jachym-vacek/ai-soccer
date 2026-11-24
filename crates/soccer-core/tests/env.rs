@@ -171,3 +171,19 @@ fn match_end_sets_done_and_starts_a_new_match_at_kickoff() {
     Env::new(&cfg).reset(&mut fresh.obs);
     assert_eq!(o.obs, fresh.obs);
 }
+
+#[test]
+fn the_score_a_match_ended_with_stays_readable_after_the_restart() {
+    let mut cfg = config(1);
+    cfg.rules.match_seconds = 1.0; // 15 Decision Steps
+    let mut env = Env::new(&cfg);
+    let mut o = out(&cfg);
+    assert_eq!(env.previous_score(), [0, 0]);
+    for _ in 0..14 {
+        env.step(&[Action::IDLE; 2], &mut o.obs, &mut o.rew);
+    }
+    env.state_mut().score = [2, 1];
+    assert!(env.step(&[Action::IDLE; 2], &mut o.obs, &mut o.rew));
+    assert_eq!(env.state().score, [0, 0], "the new Match starts at 0-0");
+    assert_eq!(env.previous_score(), [2, 1]);
+}

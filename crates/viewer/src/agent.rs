@@ -4,7 +4,7 @@ use crate::runs::checkpoints_in;
 use soccer_core::agents::{Rng, random_action, scripted_bot_action};
 use soccer_core::observation::FrameStack;
 use soccer_core::policy::Policy;
-use soccer_core::{Action, Match, Team};
+use soccer_core::{Action, Match};
 use std::path::PathBuf;
 
 /// One entry of the per-Team Agent picker.
@@ -70,10 +70,7 @@ pub(crate) trait Agent {
 
 /// Convert an Action from a Player's mirrored frame to the world frame.
 fn to_world(m: &Match, player: usize, a: Action) -> Action {
-    match m.players[player].team {
-        Team::Home => a,
-        Team::Away => a.mirrored(),
-    }
+    m.players[player].team.to_world(a)
 }
 
 struct ScriptedBot;

@@ -4,19 +4,25 @@
 //! Actions passed to [`Env::step`] are in each Player's mirrored frame (the
 //! same frame as its Observation), so one Policy plays either Team.
 
-use crate::observation::{frame_len, observation_len};
-use crate::sim::{Match, Team};
+use crate::observation::{fill_stack, frame_len, observation_len};
+use crate::sim::Match;
 use crate::{Action, Config};
 
 #[derive(Clone, Debug)]
 pub struct Env {
     m: Match,
-    /// Per Player, a ring of `frame_stack` frames.
+    /// Per Player, a ring of `frame_stack` frames. Read oldest first, it is
+    /// the same stacked Observation as [`crate::observation::FrameStack`];
+    /// a ring avoids shifting frames every Decision Step.
     frames: Vec<f32>,
     /// Ring index of the oldest frame.
     head: usize,
     shaping_scale: f32,
     world_actions: Vec<Action>,
+    /// Per Player, its distance to the Ball before the current Tick.
+    dist_before: Vec<f32>,
+    /// Score of the Match the last reset replaced.
+    previous_score: [u32; 2],
 }
 
 impl Env {
@@ -28,6 +34,8 @@ impl Env {
             head: 0,
             shaping_scale: 1.0,
             world_actions: vec![Action::IDLE; p],
+            dist_before: vec![0.0; p],
+            previous_score: [0, 0],
             m,
         };
         env.fill_frames();
@@ -51,8 +59,16 @@ impl Env {
         self.shaping_scale = scale;
     }
 
+    /// Score [Home, Away] of the Match the last reset replaced, e.g. the
+    /// final Score of the Match that just ended in [`Env::step`]. [0, 0]
+    /// before any reset.
+    pub fn previous_score(&self) -> [u32; 2] {
+        self.previous_score
+    }
+
     /// Start a new Match at Kickoff and write its first stacked Observations.
     pub fn reset(&mut self, obs: &mut [f32]) {
+        self.previous_score = self.m.score;
         self.m = Match::new(&self.m.config);
         self.fill_frames();
         self.write_obs(obs);
@@ -72,11 +88,7 @@ impl Env {
             .zip(actions)
             .zip(&self.m.players)
         {
-            *w = if p.team == Team::Home {
-                *a
-            } else {
-                a.mirrored()
-            };
+            *w = p.team.to_world(*a);
         }
         rew.fill(0.0);
         let rw = &self.m.config.rewards;
@@ -88,10 +100,9 @@ impl Env {
         let w_goal = rw.goal;
 
         let mut done = false;
-        let mut dist_before = [0.0f32; 64];
         for _ in 0..self.m.config.rules.decision_interval_ticks {
             let ball_before = self.m.ball.pos;
-            for (d, p) in dist_before.iter_mut().zip(&self.m.players) {
+            for (d, p) in self.dist_before.iter_mut().zip(&self.m.players) {
                 *d = (self.m.ball.pos - p.body.pos).length();
             }
             let ev = self.m.tick(&self.world_actions);
@@ -104,7 +115,7 @@ impl Env {
                 }
                 if !ev.kickoff() {
                     let d = (self.m.ball.pos - p.body.pos).length();
-                    *r += w_prox * (dist_before[i] - d);
+                    *r += w_prox * (self.dist_before[i] - d);
                     *r += w_prog * (self.m.ball.pos.x - ball_before.x) * p.team.attack_sign();
                 }
             }
@@ -133,12 +144,7 @@ impl Env {
         let (f, k) = self.stack();
         self.head = 0;
         for p in 0..self.m.players.len() {
-            let ring = &mut self.frames[p * f * k..(p + 1) * f * k];
-            self.m.observe(p, &mut ring[..f]);
-            let (first, rest) = ring.split_at_mut(f);
-            for chunk in rest.chunks_exact_mut(f) {
-                chunk.copy_from_slice(first);
-            }
+            fill_stack(&self.m, p, &mut self.frames[p * f * k..(p + 1) * f * k]);
         }
     }
 

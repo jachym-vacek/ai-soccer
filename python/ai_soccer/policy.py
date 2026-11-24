@@ -74,3 +74,12 @@ class ActorCritic(nn.Module):
         a = torch.stack([d.sample() for d in ds], dim=-1)
         logp = sum(d.log_prob(a[..., i]) for i, d in enumerate(ds))
         return a, logp, self.value(obs)
+
+
+def load_policy(obs_len: int, network: NetworkConfig, state: dict, device, *, actor_only: bool = False) -> ActorCritic:
+    """An ActorCritic on `device` in eval mode, loaded from `state`: a whole
+    net's state dict, or with `actor_only` just the actor's."""
+    net = ActorCritic(obs_len, network).to(device)
+    (net.actor if actor_only else net).load_state_dict(state)
+    net.eval()
+    return net
