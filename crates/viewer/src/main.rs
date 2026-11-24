@@ -333,6 +333,7 @@ fn leaderboard(ui: &mut egui::Ui, ui_state: &Ui) {
 /// Sliders over a copy of the Viewer's config; never saved to disk.
 fn settings(ui: &mut egui::Ui, s: &mut Session) {
     let mut c = s.config().clone();
+    let mut new_team_size = None;
     egui::CollapsingHeader::new("Physics").show(ui, |ui| {
         let p = &mut c.physics;
         slider(ui, &mut p.pitch_width, 8.0..=60.0, "pitch width");
@@ -371,7 +372,11 @@ fn settings(ui: &mut egui::Ui, s: &mut Session) {
     });
     egui::CollapsingHeader::new("Rules").show(ui, |ui| {
         let r = &mut c.rules;
-        ui.add(egui::Slider::new(&mut r.team_size, 1..=5).text("team size (new Match)"));
+        let mut team_size = r.team_size;
+        ui.add(egui::Slider::new(&mut team_size, 1..=5).text("team size (new Match)"));
+        if team_size != r.team_size {
+            new_team_size = Some(team_size);
+        }
         slider(ui, &mut r.match_seconds, 10.0..=600.0, "match seconds");
         ui.add(
             egui::Slider::new(&mut r.decision_interval_ticks, 1..=30)
@@ -400,6 +405,9 @@ fn settings(ui: &mut egui::Ui, s: &mut Session) {
     });
     if c != *s.config() {
         s.apply_config(c);
+    }
+    if let Some(n) = new_team_size {
+        s.set_team_size(n);
     }
     if ui.button("Reset settings").clicked() {
         s.reset_config();
