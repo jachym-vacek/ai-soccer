@@ -1,0 +1,224 @@
+//! Experiment configuration (docs/SPEC.md §4 "Configuration").
+//!
+//! A TOML file overrides any subset of fields on top of the preset for its
+//! `rules.team_size`. Unknown keys are errors so typos never pass silently.
+
+use serde::{Deserialize, Serialize};
+
+pub const TICKS_PER_SECOND: u32 = 60;
+pub const DT: f32 = 1.0 / TICKS_PER_SECOND as f32;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub physics: PhysicsConfig,
+    pub rules: RulesConfig,
+    pub sensors: SensorsConfig,
+    pub rewards: RewardsConfig,
+}
+
+/// Distances in metres, speeds in m/s, times in seconds.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PhysicsConfig {
+    pub pitch_width: f32,
+    pub pitch_height: f32,
+    pub goal_width: f32,
+    pub player_radius: f32,
+    pub ball_radius: f32,
+    pub player_mass: f32,
+    pub ball_mass: f32,
+    /// Acceleration a Player applies in its movement direction.
+    pub player_accel: f32,
+    pub player_max_speed: f32,
+    pub ball_max_speed: f32,
+    /// Linear damping (fraction of velocity lost per second).
+    pub player_damping: f32,
+    pub ball_damping: f32,
+    pub wall_restitution: f32,
+    pub ball_player_restitution: f32,
+    pub player_player_restitution: f32,
+    /// Kick reach, measured from the Player's edge to the Ball's edge.
+    pub kick_reach: f32,
+    /// Impulse (mass × velocity) given to the Ball by a Kick.
+    pub kick_impulse: f32,
+    pub kick_cooldown_seconds: f32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RulesConfig {
+    pub team_size: u32,
+    pub match_seconds: f32,
+    /// Agents choose a new Action every this many Ticks.
+    pub decision_interval_ticks: u32,
+    /// Stalemate Reset after the Ball stayed within `stalemate_distance`
+    /// of one spot for this long.
+    pub stalemate_seconds: f32,
+    pub stalemate_distance: f32,
+    /// Distance of every Player from the Ball at Kickoff.
+    pub kickoff_distance: f32,
+    pub switches: RuleSwitches,
+}
+
+/// Optional rules, off by default. None exist in v1; add a `bool` field here
+/// (with `#[serde(default)]`) and consult it from the simulation to add one.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RuleSwitches {}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SensorsConfig {
+    pub rays: u32,
+    pub ray_max_range: f32,
+    pub occlusion: bool,
+    pub frame_stack: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RewardsConfig {
+    /// Goal Reward: +goal for the scoring Team, −goal for the conceding Team.
+    pub goal: f32,
+    /// Shaping: weight × (decrease in Player–Ball distance) / Pitch diagonal.
+    pub ball_proximity: f32,
+    /// Shaping: weight × (Ball movement toward the opponent Goal) / Pitch width.
+    pub ball_progress: f32,
+    /// Shaping: weight per successful Kick.
+    pub kick: f32,
+}
+
+impl Config {
+    /// Defaults for a Team size: the Pitch grows with the number of Players.
+    pub fn preset(team_size: u32) -> Config {
+        let (pitch_width, pitch_height, goal_width) = match team_size {
+            0 | 1 => (24.0, 16.0, 5.0),
+            2 => (32.0, 20.0, 6.0),
+            _ => (40.0, 26.0, 7.0),
+        };
+        Config {
+            physics: PhysicsConfig {
+                pitch_width,
+                pitch_height,
+                goal_width,
+                player_radius: 0.5,
+                ball_radius: 0.25,
+                player_mass: 1.0,
+                ball_mass: 0.25,
+                player_accel: 20.0,
+                player_max_speed: 6.0,
+                ball_max_speed: 20.0,
+                player_damping: 2.0,
+                ball_damping: 0.6,
+                wall_restitution: 0.6,
+                ball_player_restitution: 0.4,
+                player_player_restitution: 0.2,
+                kick_reach: 0.3,
+                kick_impulse: 3.5,
+                kick_cooldown_seconds: 0.25,
+            },
+            rules: RulesConfig {
+                team_size: team_size.max(1),
+                match_seconds: 60.0,
+                decision_interval_ticks: 4,
+                stalemate_seconds: 10.0,
+                stalemate_distance: 1.0,
+                kickoff_distance: 4.0,
+                switches: RuleSwitches::default(),
+            },
+            sensors: SensorsConfig {
+                rays: 32,
+                ray_max_range: 30.0,
+                occlusion: true,
+                frame_stack: 3,
+            },
+            rewards: RewardsConfig {
+                goal: 1.0,
+                ball_proximity: 0.1,
+                ball_progress: 0.1,
+                kick: 0.01,
+            },
+        }
+    }
+
+    /// Parse a TOML experiment config, overriding the preset for its
+    /// `rules.team_size` (default 1).
+    pub fn from_toml_str(s: &str) -> Result<Config, String> {
+        let user: toml::Table = toml::from_str(s).map_err(|e| e.to_string())?;
+        let team_size = user
+            .get("rules")
+            .and_then(|r| r.get("team_size"))
+            .map(|v| v.as_integer().ok_or("rules.team_size must be an integer"))
+            .transpose()?
+            .unwrap_or(1);
+        if team_size < 1 {
+            return Err("rules.team_size must be >= 1".into());
+        }
+        let mut merged =
+            toml::Table::try_from(Config::preset(team_size as u32)).map_err(|e| e.to_string())?;
+        merge(&mut merged, user);
+        let config: Config = merged
+            .try_into()
+            .map_err(|e: toml::de::Error| e.to_string())?;
+        config.validate()?;
+        Ok(config)
+    }
+
+    /// Parse a whole experiment config (such as a run's frozen `config.toml`),
+    /// keeping only the simulation sections; the training-only sections
+    /// (`network`, `training`, `selfplay`) belong to the Python side.
+    pub fn from_experiment_toml_str(s: &str) -> Result<Config, String> {
+        let mut table: toml::Table = toml::from_str(s).map_err(|e| e.to_string())?;
+        for section in ["network", "training", "selfplay"] {
+            table.remove(section);
+        }
+        Config::from_toml_str(&toml::to_string(&table).map_err(|e| e.to_string())?)
+    }
+
+    pub fn from_toml_file(path: impl AsRef<std::path::Path>) -> Result<Config, String> {
+        let s = std::fs::read_to_string(path.as_ref()).map_err(|e| e.to_string())?;
+        Config::from_toml_str(&s)
+    }
+
+    pub fn to_toml_string(&self) -> String {
+        toml::to_string(self).expect("config serialises")
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if self.rules.decision_interval_ticks == 0 {
+            return Err("rules.decision_interval_ticks must be >= 1".into());
+        }
+        if self.sensors.frame_stack == 0 || self.sensors.rays == 0 {
+            return Err("sensors.rays and sensors.frame_stack must be >= 1".into());
+        }
+        Ok(())
+    }
+
+    pub fn players_per_team(&self) -> usize {
+        self.rules.team_size as usize
+    }
+    pub fn players_per_match(&self) -> usize {
+        2 * self.players_per_team()
+    }
+    pub fn match_ticks(&self) -> u32 {
+        (self.rules.match_seconds * TICKS_PER_SECOND as f32).round() as u32
+    }
+    pub fn kick_cooldown_ticks(&self) -> u32 {
+        (self.physics.kick_cooldown_seconds * TICKS_PER_SECOND as f32).round() as u32
+    }
+    pub fn stalemate_ticks(&self) -> u32 {
+        (self.rules.stalemate_seconds * TICKS_PER_SECOND as f32).round() as u32
+    }
+}
+
+fn merge(base: &mut toml::Table, over: toml::Table) {
+    for (k, v) in over {
+        match (base.get_mut(&k), v) {
+            (Some(toml::Value::Table(b)), toml::Value::Table(o)) => merge(b, o),
+            (_, v) => {
+                base.insert(k, v);
+            }
+        }
+    }
+}

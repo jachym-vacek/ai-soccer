@@ -1,0 +1,270 @@
+mod common;
+use common::*;
+use soccer_core::observation::{BODY_SENSE_LEN, RAY_KINDS, RayKind, frame_len};
+use soccer_core::{Config, Match, Vec2};
+
+fn observe(m: &Match, player: usize) -> Vec<f32> {
+    let mut out = vec![f32::NAN; frame_len(&m.config)];
+    m.observe(player, &mut out);
+    out
+}
+
+fn ray(obs: &[f32], k: usize, kind: RayKind) -> f32 {
+    obs[k * RAY_KINDS + kind as usize]
+}
+
+fn body(obs: &[f32], cfg: &Config) -> [f32; 4] {
+    let o = cfg.sensors.rays as usize * RAY_KINDS;
+    [obs[o], obs[o + 1], obs[o + 2], obs[o + 3]]
+}
+
+/// 1v1 Match with Home at `home`, Away at `away`, Ball at `ball`.
+fn placed(cfg: &Config, home: Vec2, away: Vec2, ball: Vec2) -> Match {
+    let mut m = Match::new(cfg);
+    m.players[0].body.pos = home;
+    m.players[1].body.pos = away;
+    m.ball.pos = ball;
+    m
+}
+
+#[test]
+fn frame_has_six_kinds_per_ray_plus_body_sense() {
+    let cfg = config(1);
+    assert_eq!(RAY_KINDS, 6);
+    assert_eq!(BODY_SENSE_LEN, 4);
+    assert_eq!(frame_len(&cfg), 32 * 6 + 4);
+    let obs = observe(&Match::new(&cfg), 0);
+    assert!(
+        obs.iter()
+            .all(|v| v.is_finite() && (-1.0..=1.0).contains(v))
+    );
+}
+
+#[test]
+fn ray_zero_points_toward_the_opponent_goal_for_both_teams() {
+    let cfg = config(1);
+    let m = Match::new(&cfg); // Kickoff: Ball between the two Players.
+    let max = cfg.sensors.ray_max_range;
+    let expected = (cfg.rules.kickoff_distance - cfg.physics.ball_radius) / max;
+    for p in 0..2 {
+        let obs = observe(&m, p);
+        assert!(
+            approx(ray(&obs, 0, RayKind::Ball), expected, 1e-5),
+            "player {p}"
+        );
+    }
+}
+
+#[test]
+fn goals_are_seen_as_own_and_opponent_relative_to_the_team() {
+    let cfg = config(1);
+    let (hw, hh) = (
+        cfg.physics.pitch_width / 2.0,
+        cfg.physics.pitch_height / 2.0,
+    );
+    let max = cfg.sensors.ray_max_range;
+    let r = cfg.sensors.rays as usize;
+    // Both Players stand on the centre line, away from each other and the Ball.
+    let m = placed(
+        &cfg,
+        Vec2::new(0.0, -1.0),
+        Vec2::new(0.0, 1.0),
+        Vec2::new(5.0, 6.0),
+    );
+    for p in 0..2 {
+        let obs = observe(&m, p);
+        assert!(approx(ray(&obs, 0, RayKind::OpponentGoal), hw / max, 1e-5));
+        assert_eq!(ray(&obs, 0, RayKind::OwnGoal), 1.0);
+        assert!(approx(ray(&obs, r / 2, RayKind::OwnGoal), hw / max, 1e-5));
+        assert_eq!(ray(&obs, r / 2, RayKind::OpponentGoal), 1.0);
+    }
+    // Straight down from Home (y = −1) is a wall.
+    let obs = observe(&m, 0);
+    assert!(approx(
+        ray(&obs, 3 * r / 4, RayKind::Wall),
+        (hh - 1.0) / max,
+        1e-5
+    ));
+}
+
+#[test]
+fn rays_report_nothing_seen_beyond_max_range() {
+    let mut cfg = config(1);
+    cfg.sensors.ray_max_range = 2.0;
+    let m = placed(
+        &cfg,
+        Vec2::new(0.0, 0.0),
+        Vec2::new(6.0, 0.0),
+        Vec2::new(-6.0, 0.0),
+    );
+    let obs = observe(&m, 0);
+    assert!(obs[..32 * RAY_KINDS].iter().all(|&v| v == 1.0));
+}
+
+#[test]
+fn occlusion_hides_the_ball_behind_an_opponent() {
+    let cfg = config(1);
+    let max = cfg.sensors.ray_max_range;
+    let m = placed(
+        &cfg,
+        Vec2::new(-4.0, 0.0),
+        Vec2::new(0.0, 0.0),
+        Vec2::new(3.0, 0.0),
+    );
+    let obs = observe(&m, 0);
+    assert!(approx(
+        ray(&obs, 0, RayKind::Opponent),
+        (4.0 - 0.5) / max,
+        1e-5
+    ));
+    for kind in [
+        RayKind::Ball,
+        RayKind::OpponentGoal,
+        RayKind::Wall,
+        RayKind::Teammate,
+    ] {
+        assert_eq!(ray(&obs, 0, kind), 1.0, "{kind:?} should be hidden");
+    }
+}
+
+#[test]
+fn without_occlusion_rays_see_through_everything() {
+    let mut cfg = config(1);
+    cfg.sensors.occlusion = false;
+    let hw = cfg.physics.pitch_width / 2.0;
+    let max = cfg.sensors.ray_max_range;
+    let m = placed(
+        &cfg,
+        Vec2::new(-4.0, 0.0),
+        Vec2::new(0.0, 0.0),
+        Vec2::new(3.0, 0.0),
+    );
+    let obs = observe(&m, 0);
+    assert!(approx(ray(&obs, 0, RayKind::Opponent), 3.5 / max, 1e-5));
+    assert!(approx(
+        ray(&obs, 0, RayKind::Ball),
+        (7.0 - 0.25) / max,
+        1e-5
+    ));
+    assert!(approx(
+        ray(&obs, 0, RayKind::OpponentGoal),
+        (hw + 4.0) / max,
+        1e-5
+    ));
+    assert_eq!(ray(&obs, 0, RayKind::Teammate), 1.0);
+}
+
+#[test]
+fn teammates_are_distinguished_from_opponents() {
+    let cfg = config(2);
+    let max = cfg.sensors.ray_max_range;
+    let mut m = Match::new(&cfg);
+    // Home 0 at origin, Home 1 right of it, Away 0 above it; Away 1 and Ball far away.
+    m.players[0].body.pos = Vec2::ZERO;
+    m.players[1].body.pos = Vec2::new(3.0, 0.0);
+    m.players[2].body.pos = Vec2::new(0.0, 4.0);
+    m.players[3].body.pos = Vec2::new(-8.0, -6.0);
+    m.ball.pos = Vec2::new(8.0, -6.0);
+    let obs = observe(&m, 0);
+    assert!(approx(ray(&obs, 0, RayKind::Teammate), 2.5 / max, 1e-5));
+    assert!(approx(ray(&obs, 8, RayKind::Opponent), 3.5 / max, 1e-5));
+}
+
+#[test]
+fn body_sense_reports_mirrored_velocity_kick_reach_and_cooldown() {
+    let cfg = config(1);
+    let vmax = cfg.physics.player_max_speed;
+    let mut m = placed(
+        &cfg,
+        Vec2::new(-3.0, 0.0),
+        Vec2::new(5.0, 0.0),
+        Vec2::new(5.8, 0.0),
+    );
+    m.players[0].body.vel = Vec2::new(3.0, -1.5);
+    m.players[1].body.vel = Vec2::new(3.0, -1.5);
+    m.players[1].kick_cooldown = cfg.kick_cooldown_ticks();
+    let home = body(&observe(&m, 0), &cfg);
+    let away = body(&observe(&m, 1), &cfg);
+    assert_eq!(home, [3.0 / vmax, -1.5 / vmax, 0.0, 0.0]);
+    // Away attacks left, so world +x is "backward" in its frame.
+    assert_eq!(away, [-3.0 / vmax, -1.5 / vmax, 1.0, 1.0]);
+}
+
+/// The same situation with x mirrored and Teams swapped.
+fn mirrored(m: &Match) -> Match {
+    let mut out = m.clone();
+    let n = m.config.players_per_team();
+    for i in 0..2 * n {
+        let src = &m.players[(i + n) % (2 * n)];
+        out.players[i].body.pos = src.body.pos.mirror_x();
+        out.players[i].body.vel = src.body.vel.mirror_x();
+        out.players[i].kick_cooldown = src.kick_cooldown;
+    }
+    out.ball.pos = m.ball.pos.mirror_x();
+    out.ball.vel = m.ball.vel.mirror_x();
+    out
+}
+
+#[test]
+fn observation_is_symmetric_under_mirroring_the_pitch_and_swapping_teams() {
+    for occlusion in [true, false] {
+        let mut cfg = config(2);
+        cfg.sensors.occlusion = occlusion;
+        let mut m = Match::new(&cfg);
+        let spots = [(-5.0, 2.0), (1.0, -4.0), (3.0, 3.5), (-2.0, -1.0)];
+        for (p, &(x, y)) in m.players.iter_mut().zip(&spots) {
+            p.body.pos = Vec2::new(x, y);
+            p.body.vel = Vec2::new(y * 0.3, x * 0.2);
+        }
+        m.players[1].kick_cooldown = 7;
+        m.ball.pos = Vec2::new(2.2, 0.7);
+        let mm = mirrored(&m);
+        for i in 0..4 {
+            assert_eq!(observe(&m, i), observe(&mm, (i + 2) % 4), "player {i}");
+        }
+    }
+}
+
+#[test]
+fn kickoff_observations_are_identical_for_both_teams() {
+    for team_size in [1, 2, 3] {
+        let cfg = config(team_size);
+        let m = Match::new(&cfg);
+        let n = team_size as usize;
+        for i in 0..n {
+            assert_eq!(observe(&m, i), observe(&m, n + i));
+        }
+    }
+}
+
+#[test]
+fn a_players_frame_stack_matches_what_env_gives_the_policy() {
+    use soccer_core::observation::{FrameStack, observation_len};
+    use soccer_core::{Env, Movement};
+    let mut cfg = config(1);
+    cfg.sensors.frame_stack = 3;
+    let mut env = Env::new(&cfg);
+    let n = observation_len(&cfg);
+    let mut obs = vec![0.0; 2 * n];
+    let mut rew = vec![0.0; 2];
+    env.reset(&mut obs);
+    let mut stacks: Vec<FrameStack> = (0..2).map(|p| FrameStack::new(env.state(), p)).collect();
+    for step in 0..12 {
+        for (p, s) in stacks.iter().enumerate() {
+            assert_eq!(
+                s.observation(),
+                &obs[p * n..(p + 1) * n],
+                "step {step}, player {p}"
+            );
+        }
+        let mv = Movement::ALL[step % 9];
+        env.step(
+            &[act(mv, step % 2 == 0), act(Movement::W, false)],
+            &mut obs,
+            &mut rew,
+        );
+        for (p, s) in stacks.iter_mut().enumerate() {
+            s.push(env.state(), p);
+        }
+    }
+}

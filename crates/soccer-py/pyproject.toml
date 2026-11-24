@@ -1,0 +1,24 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "soccer-core"
+version = "0.1.0"
+description = "Batched ai-soccer simulation (Rust) for Python"
+requires-python = ">=3.10"
+dependencies = ["numpy>=2"]
+
+[tool.maturin]
+module-name = "soccer_core"
+features = ["pyo3/extension-module"]
+
+[tool.uv]
+# Rebuild when any Rust source of the bindings or the simulation changes.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "src/**/*.rs" },
+    { file = "../soccer-core/Cargo.toml" },
+    { file = "../soccer-core/src/**/*.rs" },
+]

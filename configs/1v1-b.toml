@@ -1,0 +1,11 @@
+[rules]
+team_size = 1
+[training]
+device = "cuda"
+matches = 256
+rollout_steps = 128
+minibatches = 16
+update_epochs = 4
+total_decision_steps = 150_000_000
+[selfplay]
+checkpoint_interval = 40

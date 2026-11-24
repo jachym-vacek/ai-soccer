@@ -1,0 +1,28 @@
+# 1v1 run D. Run C (pure Goal rewards after shaping annealed, 25% Scripted Bot)
+# settled into a defensive equilibrium: ~0 Goals per Match in Self-play and
+# 0-0 draws against the Bot. Here: 64 Rays so the Ball stays visible at range
+# (32 Rays miss the Ball in ~1/3 of frames), a stronger ball_progress Shaping
+# Reward kept at full weight for half the run, and a larger Scripted Bot share.
+[rules]
+team_size = 1
+
+[sensors]
+rays = 64
+
+[rewards]
+ball_progress = 0.3
+
+[training]
+device = "cuda"
+matches = 512
+rollout_steps = 128
+minibatches = 4
+total_decision_steps = 80_000_000
+shaping_anneal_start = 0.5
+shaping_anneal_end = 1.0
+
+[selfplay]
+checkpoint_interval = 50
+latest_ratio = 0.45
+past_ratio = 0.15
+scripted_bot_ratio = 0.4
