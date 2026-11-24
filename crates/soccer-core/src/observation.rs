@@ -63,7 +63,11 @@ fn ray_circle(o: Vec2, d: Vec2, c: Vec2, r: f32) -> Option<f32> {
         return None;
     }
     let disc = b * b - c2;
-    if disc < 0.0 { None } else { Some(b - disc.sqrt()) }
+    if disc < 0.0 {
+        None
+    } else {
+        Some(b - disc.sqrt())
+    }
 }
 
 impl Match {
@@ -78,7 +82,11 @@ impl Match {
         let to_frame = |v: Vec2| Vec2::new(v.x * s, v.y);
         let o = to_frame(me.body.pos);
         let ball = to_frame(self.ball.pos);
-        let (hw, hh, gh) = (ph.pitch_width / 2.0, ph.pitch_height / 2.0, ph.goal_width / 2.0);
+        let (hw, hh, gh) = (
+            ph.pitch_width / 2.0,
+            ph.pitch_height / 2.0,
+            ph.goal_width / 2.0,
+        );
         let inv_range = 1.0 / sn.ray_max_range;
 
         // Other Players in the mirrored frame, tagged teammate or opponent.
@@ -127,7 +135,11 @@ impl Match {
             }
             for &(c, mate) in others {
                 if let Some(t) = ray_circle(o, d, c, ph.player_radius) {
-                    let kind = if mate { RayKind::Teammate } else { RayKind::Opponent } as usize;
+                    let kind = if mate {
+                        RayKind::Teammate
+                    } else {
+                        RayKind::Opponent
+                    } as usize;
                     hit[kind] = hit[kind].min(t);
                 }
             }
@@ -135,7 +147,11 @@ impl Match {
             let slot = &mut out[k * RAY_KINDS..(k + 1) * RAY_KINDS];
             for (dst, &t) in slot.iter_mut().zip(&hit) {
                 let visible = !sn.occlusion || t <= nearest;
-                *dst = if visible { (t * inv_range).min(1.0) } else { 1.0 };
+                *dst = if visible {
+                    (t * inv_range).min(1.0)
+                } else {
+                    1.0
+                };
             }
         }
 
@@ -144,7 +160,11 @@ impl Match {
         let full_cooldown = cfg.kick_cooldown_ticks().max(1) as f32;
         b[0] = v.x;
         b[1] = v.y;
-        b[2] = if self.ball_in_kick_reach(player) { 1.0 } else { 0.0 };
+        b[2] = if self.ball_in_kick_reach(player) {
+            1.0
+        } else {
+            0.0
+        };
         b[3] = me.kick_cooldown as f32 / full_cooldown;
     }
 }

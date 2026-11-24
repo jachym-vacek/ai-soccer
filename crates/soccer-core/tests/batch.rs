@@ -22,7 +22,12 @@ fn buffers(b: &BatchEnv) -> Buffers {
 }
 
 /// Run `steps` Decision Steps with the batch's Random Agents; returns every output.
-fn trajectory(cfg: &Config, n: usize, seed: u64, steps: usize) -> Vec<(Vec<f32>, Vec<f32>, Vec<bool>)> {
+fn trajectory(
+    cfg: &Config,
+    n: usize,
+    seed: u64,
+    steps: usize,
+) -> Vec<(Vec<f32>, Vec<f32>, Vec<bool>)> {
     let mut b = BatchEnv::new(cfg, n, seed);
     let mut buf = buffers(&b);
     b.reset(&mut buf.obs);
@@ -51,7 +56,10 @@ fn same_seed_gives_an_identical_trajectory() {
     let a = trajectory(&cfg, 16, 42, 120);
     let b = trajectory(&cfg, 16, 42, 120);
     assert!(a == b);
-    assert!(a.iter().any(|(_, _, d)| d.iter().any(|&x| x)), "a Match ended");
+    assert!(
+        a.iter().any(|(_, _, d)| d.iter().any(|&x| x)),
+        "a Match ended"
+    );
     let c = trajectory(&cfg, 16, 43, 120);
     assert!(a != c, "a different seed gives different Random Actions");
 }
@@ -88,7 +96,11 @@ fn scripted_bot_actions_are_written_for_every_player() {
     let mut buf = buffers(&b);
     b.scripted_bot_actions(&mut buf.actions);
     // At Kickoff every Player is lined up behind the Ball and runs forward.
-    assert!(buf.actions.iter().all(|a| a.movement == soccer_core::Movement::E));
+    assert!(
+        buf.actions
+            .iter()
+            .all(|a| a.movement == soccer_core::Movement::E)
+    );
 }
 
 #[test]
@@ -97,9 +109,18 @@ fn index_actions_are_validated() {
     let mut b = BatchEnv::new(&cfg, 2, 0);
     let mut buf = buffers(&b);
     let good = vec![0i64; 2 * 2 * 2];
-    assert!(b.step_indices(&good, &mut buf.obs, &mut buf.rew, &mut buf.done).is_ok());
+    assert!(
+        b.step_indices(&good, &mut buf.obs, &mut buf.rew, &mut buf.done)
+            .is_ok()
+    );
     let mut bad = good.clone();
     bad[0] = 9;
-    assert!(b.step_indices(&bad, &mut buf.obs, &mut buf.rew, &mut buf.done).is_err());
-    assert!(b.step_indices(&good[1..], &mut buf.obs, &mut buf.rew, &mut buf.done).is_err());
+    assert!(
+        b.step_indices(&bad, &mut buf.obs, &mut buf.rew, &mut buf.done)
+            .is_err()
+    );
+    assert!(
+        b.step_indices(&good[1..], &mut buf.obs, &mut buf.rew, &mut buf.done)
+            .is_err()
+    );
 }

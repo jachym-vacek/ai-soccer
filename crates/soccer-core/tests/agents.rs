@@ -8,7 +8,9 @@ use std::collections::HashSet;
 fn random_agent_is_deterministic_per_seed_and_covers_every_action() {
     let draw = |seed| {
         let mut rng = Rng::new(seed);
-        (0..2000).map(|_| random_action(&mut rng)).collect::<Vec<_>>()
+        (0..2000)
+            .map(|_| random_action(&mut rng))
+            .collect::<Vec<_>>()
     };
     assert_eq!(draw(7), draw(7));
     assert_ne!(draw(7), draw(8));
@@ -34,14 +36,21 @@ fn scripted_bot_in_front_of_the_ball_goes_around_it_without_kicking_toward_own_g
     m.players[1].body.pos = Vec2::new(8.0, 6.0);
     let a = scripted_bot_action(&m, 0);
     assert!(!a.kick);
-    assert_ne!(a.movement, Movement::W, "must not run straight through the Ball");
+    assert_ne!(
+        a.movement,
+        Movement::W,
+        "must not run straight through the Ball"
+    );
 }
 
 fn bot_vs_idle_scores(bot_team: Team) -> bool {
     let cfg = config(1);
     let mut env = Env::new(&cfg);
     let p = cfg.players_per_match();
-    let (mut obs, mut rew) = (vec![0.0; p * soccer_core::observation::observation_len(&cfg)], vec![0.0; p]);
+    let (mut obs, mut rew) = (
+        vec![0.0; p * soccer_core::observation::observation_len(&cfg)],
+        vec![0.0; p],
+    );
     // The idle opponent stands aside: parked on the goal line it would block the Goal.
     let idle = 1 - bot_team.index();
     env.state_mut().players[idle].body.pos.y = 6.0;

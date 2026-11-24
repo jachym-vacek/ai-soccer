@@ -22,7 +22,11 @@ fn kickoff_puts_ball_at_centre_and_players_symmetric_and_equidistant() {
             assert!(approx(away.body.pos.x, -home.body.pos.x, 1e-6));
             assert!(approx(away.body.pos.y, home.body.pos.y, 1e-6));
             for p in [home, away] {
-                assert!(approx(p.body.pos.length(), cfg.rules.kickoff_distance, 1e-4));
+                assert!(approx(
+                    p.body.pos.length(),
+                    cfg.rules.kickoff_distance,
+                    1e-4
+                ));
                 assert_eq!(p.body.vel, Vec2::ZERO);
                 assert_eq!(p.kick_cooldown, 0);
             }
@@ -43,7 +47,10 @@ fn ball_rolling_at_goal(m: &mut Match, sign: f32, y: f32) {
 fn ball_fully_crossing_the_right_goal_line_scores_for_home_then_kickoff() {
     let mut m = Match::new(&config(1));
     ball_rolling_at_goal(&mut m, 1.0, 0.0);
-    let (hw, r) = (m.config.physics.pitch_width / 2.0, m.config.physics.ball_radius);
+    let (hw, r) = (
+        m.config.physics.pitch_width / 2.0,
+        m.config.physics.ball_radius,
+    );
     let mut scored = false;
     for _ in 0..60 {
         let x_before = m.ball.pos.x;
@@ -59,14 +66,21 @@ fn ball_fully_crossing_the_right_goal_line_scores_for_home_then_kickoff() {
     assert!(scored);
     assert_eq!(m.score, [1, 0]);
     assert_eq!(m.ball.pos, Vec2::ZERO, "Kickoff after a Goal");
-    assert!(approx(m.players[0].body.pos.length(), m.config.rules.kickoff_distance, 1e-4));
+    assert!(approx(
+        m.players[0].body.pos.length(),
+        m.config.rules.kickoff_distance,
+        1e-4
+    ));
 }
 
 #[test]
 fn ball_into_the_left_goal_scores_for_away() {
     let mut m = Match::new(&config(1));
     ball_rolling_at_goal(&mut m, -1.0, 1.0);
-    let goals: Vec<_> = run_idle(&mut m, 60).into_iter().filter_map(|e| e.goal).collect();
+    let goals: Vec<_> = run_idle(&mut m, 60)
+        .into_iter()
+        .filter_map(|e| e.goal)
+        .collect();
     assert_eq!(goals, vec![Team::Away]);
     assert_eq!(m.score, [0, 1]);
 }

@@ -11,7 +11,12 @@ pub fn idle(m: &Match) -> Vec<Action> {
 
 /// Tick `n` times with everyone standing still; returns all events.
 pub fn run_idle(m: &mut Match, n: usize) -> Vec<soccer_core::TickEvents> {
-    (0..n).map(|_| { let a = idle(m); m.tick(&a) }).collect()
+    (0..n)
+        .map(|_| {
+            let a = idle(m);
+            m.tick(&a)
+        })
+        .collect()
 }
 
 pub fn act(movement: Movement, kick: bool) -> Action {

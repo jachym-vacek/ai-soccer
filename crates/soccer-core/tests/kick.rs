@@ -13,7 +13,10 @@ fn setup(gap: f32, dir: Vec2) -> Match {
     m
 }
 
-const KICK: Action = Action { movement: Movement::Stand, kick: true };
+const KICK: Action = Action {
+    movement: Movement::Stand,
+    kick: true,
+};
 
 #[test]
 fn kick_within_reach_launches_ball_from_player_centre_through_ball_centre() {
@@ -25,7 +28,10 @@ fn kick_within_reach_launches_ball_from_player_centre_through_ball_centre() {
     let speed = m.ball.vel.length();
     let expected = ph.kick_impulse / ph.ball_mass;
     // One Tick of damping applies after the Kick.
-    assert!(speed > 0.9 * expected && speed <= expected + 1e-3, "speed {speed} vs {expected}");
+    assert!(
+        speed > 0.9 * expected && speed <= expected + 1e-3,
+        "speed {speed} vs {expected}"
+    );
     assert!(m.ball.vel.normalized().dot(dir) > 0.9999);
 }
 

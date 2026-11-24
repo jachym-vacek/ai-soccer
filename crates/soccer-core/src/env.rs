@@ -66,8 +66,17 @@ impl Env {
         let n = self.m.players.len();
         assert_eq!(actions.len(), n);
         assert_eq!(rew.len(), n);
-        for ((w, a), p) in self.world_actions.iter_mut().zip(actions).zip(&self.m.players) {
-            *w = if p.team == Team::Home { *a } else { a.mirrored() };
+        for ((w, a), p) in self
+            .world_actions
+            .iter_mut()
+            .zip(actions)
+            .zip(&self.m.players)
+        {
+            *w = if p.team == Team::Home {
+                *a
+            } else {
+                a.mirrored()
+            };
         }
         rew.fill(0.0);
         let rw = &self.m.config.rewards;
@@ -114,7 +123,10 @@ impl Env {
     }
 
     fn stack(&self) -> (usize, usize) {
-        (frame_len(&self.m.config), self.m.config.sensors.frame_stack as usize)
+        (
+            frame_len(&self.m.config),
+            self.m.config.sensors.frame_stack as usize,
+        )
     }
 
     fn fill_frames(&mut self) {
@@ -144,7 +156,11 @@ impl Env {
     fn write_obs(&self, obs: &mut [f32]) {
         let (f, k) = self.stack();
         assert_eq!(obs.len(), self.m.players.len() * f * k);
-        for (ring, dst) in self.frames.chunks_exact(f * k).zip(obs.chunks_exact_mut(f * k)) {
+        for (ring, dst) in self
+            .frames
+            .chunks_exact(f * k)
+            .zip(obs.chunks_exact_mut(f * k))
+        {
             // Oldest first: ring[head..] then ring[..head].
             let split = self.head * f;
             let tail = f * k - split;

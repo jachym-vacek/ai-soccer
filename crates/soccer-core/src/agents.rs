@@ -28,7 +28,10 @@ impl Rng {
 /// Random Agent: a uniformly random Action.
 pub fn random_action(rng: &mut Rng) -> Action {
     let i = rng.below((MOVEMENT_OPTIONS * 2) as u64) as usize;
-    Action { movement: Movement::ALL[i / 2], kick: i % 2 == 1 }
+    Action {
+        movement: Movement::ALL[i / 2],
+        kick: i % 2 == 1,
+    }
 }
 
 /// Scripted Bot: move to a point behind the Ball (on the side away from the

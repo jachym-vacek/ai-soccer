@@ -24,7 +24,11 @@ impl Vec2 {
     /// Unit vector, or zero for a (near) zero vector.
     pub fn normalized(self) -> Vec2 {
         let l = self.length();
-        if l > 1e-9 { self * (1.0 / l) } else { Vec2::ZERO }
+        if l > 1e-9 {
+            self * (1.0 / l)
+        } else {
+            Vec2::ZERO
+        }
     }
     /// Reflect across the vertical axis (x → −x).
     pub fn mirror_x(self) -> Vec2 {

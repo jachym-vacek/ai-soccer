@@ -158,7 +158,9 @@ impl Config {
         let mut merged =
             toml::Table::try_from(Config::preset(team_size as u32)).map_err(|e| e.to_string())?;
         merge(&mut merged, user);
-        let config: Config = merged.try_into().map_err(|e: toml::de::Error| e.to_string())?;
+        let config: Config = merged
+            .try_into()
+            .map_err(|e: toml::de::Error| e.to_string())?;
         config.validate()?;
         Ok(config)
     }

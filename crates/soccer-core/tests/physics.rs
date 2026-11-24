@@ -107,7 +107,10 @@ fn running_into_the_ball_pushes_it_forward() {
         m.tick(&[act(Movement::E, false), Action::IDLE]);
         let ph = &m.config.physics;
         let gap = (m.ball.pos - m.players[0].body.pos).length();
-        assert!(gap >= ph.player_radius + ph.ball_radius - 1e-3, "no overlap");
+        assert!(
+            gap >= ph.player_radius + ph.ball_radius - 1e-3,
+            "no overlap"
+        );
     }
     assert!(m.ball.pos.x > 0.5);
     assert!(m.ball.vel.x > 0.0);
@@ -137,5 +140,8 @@ fn moving_ball_bounces_off_a_standing_player() {
     m.ball.vel = Vec2::new(8.0, 0.0);
     run_idle(&mut m, 30);
     assert!(m.ball.vel.x < 0.0, "ball rebounds");
-    assert!(m.players[0].body.vel.x > 0.0 || m.players[0].body.pos.x > 3.0, "player is nudged");
+    assert!(
+        m.players[0].body.vel.x > 0.0 || m.players[0].body.pos.x > 3.0,
+        "player is nudged"
+    );
 }

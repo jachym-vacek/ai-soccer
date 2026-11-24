@@ -86,10 +86,16 @@ pub struct Action {
 }
 
 impl Action {
-    pub const IDLE: Action = Action { movement: Movement::Stand, kick: false };
+    pub const IDLE: Action = Action {
+        movement: Movement::Stand,
+        kick: false,
+    };
 
     pub fn mirrored(self) -> Action {
-        Action { movement: self.movement.mirrored(), kick: self.kick }
+        Action {
+            movement: self.movement.mirrored(),
+            kick: self.kick,
+        }
     }
 
     /// Decode from the (movement index, kick flag) pair used by the batched API.

@@ -10,7 +10,10 @@ struct Out {
 
 fn out(cfg: &Config) -> Out {
     let p = cfg.players_per_match();
-    Out { obs: vec![f32::NAN; p * observation_len(cfg)], rew: vec![f32::NAN; p] }
+    Out {
+        obs: vec![f32::NAN; p * observation_len(cfg)],
+        rew: vec![f32::NAN; p],
+    }
 }
 
 fn no_shaping(mut cfg: Config) -> Config {
@@ -51,7 +54,11 @@ fn observation_stacks_the_last_frames_oldest_first() {
     let mut first = vec![0.0; f];
     env.state().observe(0, &mut first);
     for i in 0..k {
-        assert_eq!(&o.obs[i * f..(i + 1) * f], &first[..], "reset repeats the first frame");
+        assert_eq!(
+            &o.obs[i * f..(i + 1) * f],
+            &first[..],
+            "reset repeats the first frame"
+        );
     }
     let mut history = vec![first];
     for _ in 0..4 {
@@ -59,12 +66,23 @@ fn observation_stacks_the_last_frames_oldest_first() {
         let mut frame = vec![0.0; f];
         env.state().observe(0, &mut frame);
         history.push(frame);
-        let newest: Vec<f32> = history.iter().rev().take(k).rev().flatten().copied().collect();
+        let newest: Vec<f32> = history
+            .iter()
+            .rev()
+            .take(k)
+            .rev()
+            .flatten()
+            .copied()
+            .collect();
         let want: Vec<f32> = if history.len() >= k {
             newest
         } else {
             let pad = k - history.len();
-            std::iter::repeat_n(&history[0], pad).chain(&history).flatten().copied().collect()
+            std::iter::repeat_n(&history[0], pad)
+                .chain(&history)
+                .flatten()
+                .copied()
+                .collect()
         };
         assert_eq!(&o.obs[..k * f], &want[..]);
     }
@@ -104,7 +122,11 @@ fn proximity_shaping_rewards_approaching_the_ball() {
     let mut env = Env::new(&cfg);
     let mut o = out(&cfg);
     // Home runs at the Ball, Away runs away from it.
-    env.step(&[act(Movement::E, false), act(Movement::W, false)], &mut o.obs, &mut o.rew);
+    env.step(
+        &[act(Movement::E, false), act(Movement::W, false)],
+        &mut o.obs,
+        &mut o.rew,
+    );
     assert!(o.rew[0] > 0.0);
     assert!(o.rew[1] < 0.0);
 }

@@ -90,7 +90,11 @@ impl Match {
         let mut players = Vec::with_capacity(2 * n);
         for team in [Team::Home, Team::Away] {
             for _ in 0..n {
-                players.push(Player { body: Body::default(), team, kick_cooldown: 0 });
+                players.push(Player {
+                    body: Body::default(),
+                    team,
+                    kick_cooldown: 0,
+                });
             }
         }
         let mut m = Match {
@@ -116,7 +120,11 @@ impl Match {
         let spread = std::f32::consts::FRAC_PI_2;
         for (i, p) in self.players.iter_mut().enumerate() {
             let k = i % n;
-            let offset = if n > 1 { (k as f32 / (n - 1) as f32 - 0.5) * spread } else { 0.0 };
+            let offset = if n > 1 {
+                (k as f32 / (n - 1) as f32 - 0.5) * spread
+            } else {
+                0.0
+            };
             let home_pos = Vec2::new(-d * offset.cos(), d * offset.sin());
             p.body.pos = match p.team {
                 Team::Home => home_pos,
@@ -212,7 +220,14 @@ impl Match {
         for p in &mut self.players {
             box_walls(&mut p.body, ph.player_radius, hw, hh, ph.wall_restitution);
         }
-        ball_walls(&mut self.ball, ph.ball_radius, hw, hh, ph.goal_width / 2.0, ph.wall_restitution);
+        ball_walls(
+            &mut self.ball,
+            ph.ball_radius,
+            hw,
+            hh,
+            ph.goal_width / 2.0,
+            ph.wall_restitution,
+        );
 
         // Goal: the Ball fully across a goal line (only possible inside a mouth).
         let r = ph.ball_radius;
@@ -247,7 +262,11 @@ impl Match {
 
 fn clamp_speed(v: Vec2, max: f32) -> Vec2 {
     let l2 = v.length_sq();
-    if l2 > max * max { v * (max / l2.sqrt()) } else { v }
+    if l2 > max * max {
+        v * (max / l2.sqrt())
+    } else {
+        v
+    }
 }
 
 /// Resolve an overlap between two circles: push apart by inverse mass and
@@ -260,7 +279,11 @@ fn collide(a: &mut Body, ra: f32, ma: f32, b: &mut Body, rb: f32, mb: f32, e: f3
         return;
     }
     let dist = dist2.sqrt();
-    let n = if dist > 1e-6 { d * (1.0 / dist) } else { Vec2::new(1.0, 0.0) };
+    let n = if dist > 1e-6 {
+        d * (1.0 / dist)
+    } else {
+        Vec2::new(1.0, 0.0)
+    };
     let (ia, ib) = (1.0 / ma, 1.0 / mb);
     let corr = n * ((r - dist) / (ia + ib));
     a.pos -= corr * ia;

@@ -30,7 +30,9 @@ impl BatchEnv {
         let mut seeder = Rng::new(seed);
         BatchEnv {
             envs: (0..n_matches).map(|_| Env::new(config)).collect(),
-            rngs: (0..n_matches).map(|_| Rng::new(seeder.next_u64())).collect(),
+            rngs: (0..n_matches)
+                .map(|_| Rng::new(seeder.next_u64()))
+                .collect(),
             actions: vec![Action::IDLE; n_matches * config.players_per_match()],
             players: config.players_per_match(),
             obs_len: observation_len(config),
@@ -62,10 +64,19 @@ impl BatchEnv {
     pub fn reset(&mut self, obs: &mut [f32]) {
         let per = self.players * self.obs_len;
         assert_eq!(obs.len(), self.envs.len() * per);
-        self.envs.par_iter_mut().zip(obs.par_chunks_mut(per)).for_each(|(e, o)| e.reset(o));
+        self.envs
+            .par_iter_mut()
+            .zip(obs.par_chunks_mut(per))
+            .for_each(|(e, o)| e.reset(o));
     }
 
-    pub fn step(&mut self, actions: &[Action], obs: &mut [f32], rew: &mut [f32], done: &mut [bool]) {
+    pub fn step(
+        &mut self,
+        actions: &[Action],
+        obs: &mut [f32],
+        rew: &mut [f32],
+        done: &mut [bool],
+    ) {
         let (p, per) = (self.players, self.players * self.obs_len);
         let n = self.envs.len();
         assert_eq!(actions.len(), n * p);
@@ -97,7 +108,11 @@ impl BatchEnv {
             ));
         }
         let mut decoded = std::mem::take(&mut self.actions);
-        for (i, (dst, pair)) in decoded.iter_mut().zip(actions.chunks_exact(2)).enumerate() {
+        for (i, (dst, pair)) in decoded
+            .iter_mut()
+            .zip(actions.as_chunks::<2>().0)
+            .enumerate()
+        {
             match Action::from_indices(pair[0], pair[1]) {
                 Some(a) => *dst = a,
                 None => {

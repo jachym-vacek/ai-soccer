@@ -34,7 +34,10 @@ fn frame_has_six_kinds_per_ray_plus_body_sense() {
     assert_eq!(BODY_SENSE_LEN, 4);
     assert_eq!(frame_len(&cfg), 32 * 6 + 4);
     let obs = observe(&Match::new(&cfg), 0);
-    assert!(obs.iter().all(|v| v.is_finite() && (-1.0..=1.0).contains(v)));
+    assert!(
+        obs.iter()
+            .all(|v| v.is_finite() && (-1.0..=1.0).contains(v))
+    );
 }
 
 #[test]
@@ -45,18 +48,29 @@ fn ray_zero_points_toward_the_opponent_goal_for_both_teams() {
     let expected = (cfg.rules.kickoff_distance - cfg.physics.ball_radius) / max;
     for p in 0..2 {
         let obs = observe(&m, p);
-        assert!(approx(ray(&obs, 0, RayKind::Ball), expected, 1e-5), "player {p}");
+        assert!(
+            approx(ray(&obs, 0, RayKind::Ball), expected, 1e-5),
+            "player {p}"
+        );
     }
 }
 
 #[test]
 fn goals_are_seen_as_own_and_opponent_relative_to_the_team() {
     let cfg = config(1);
-    let (hw, hh) = (cfg.physics.pitch_width / 2.0, cfg.physics.pitch_height / 2.0);
+    let (hw, hh) = (
+        cfg.physics.pitch_width / 2.0,
+        cfg.physics.pitch_height / 2.0,
+    );
     let max = cfg.sensors.ray_max_range;
     let r = cfg.sensors.rays as usize;
     // Both Players stand on the centre line, away from each other and the Ball.
-    let m = placed(&cfg, Vec2::new(0.0, -1.0), Vec2::new(0.0, 1.0), Vec2::new(5.0, 6.0));
+    let m = placed(
+        &cfg,
+        Vec2::new(0.0, -1.0),
+        Vec2::new(0.0, 1.0),
+        Vec2::new(5.0, 6.0),
+    );
     for p in 0..2 {
         let obs = observe(&m, p);
         assert!(approx(ray(&obs, 0, RayKind::OpponentGoal), hw / max, 1e-5));
@@ -66,14 +80,23 @@ fn goals_are_seen_as_own_and_opponent_relative_to_the_team() {
     }
     // Straight down from Home (y = −1) is a wall.
     let obs = observe(&m, 0);
-    assert!(approx(ray(&obs, 3 * r / 4, RayKind::Wall), (hh - 1.0) / max, 1e-5));
+    assert!(approx(
+        ray(&obs, 3 * r / 4, RayKind::Wall),
+        (hh - 1.0) / max,
+        1e-5
+    ));
 }
 
 #[test]
 fn rays_report_nothing_seen_beyond_max_range() {
     let mut cfg = config(1);
     cfg.sensors.ray_max_range = 2.0;
-    let m = placed(&cfg, Vec2::new(0.0, 0.0), Vec2::new(6.0, 0.0), Vec2::new(-6.0, 0.0));
+    let m = placed(
+        &cfg,
+        Vec2::new(0.0, 0.0),
+        Vec2::new(6.0, 0.0),
+        Vec2::new(-6.0, 0.0),
+    );
     let obs = observe(&m, 0);
     assert!(obs[..32 * RAY_KINDS].iter().all(|&v| v == 1.0));
 }
@@ -82,10 +105,24 @@ fn rays_report_nothing_seen_beyond_max_range() {
 fn occlusion_hides_the_ball_behind_an_opponent() {
     let cfg = config(1);
     let max = cfg.sensors.ray_max_range;
-    let m = placed(&cfg, Vec2::new(-4.0, 0.0), Vec2::new(0.0, 0.0), Vec2::new(3.0, 0.0));
+    let m = placed(
+        &cfg,
+        Vec2::new(-4.0, 0.0),
+        Vec2::new(0.0, 0.0),
+        Vec2::new(3.0, 0.0),
+    );
     let obs = observe(&m, 0);
-    assert!(approx(ray(&obs, 0, RayKind::Opponent), (4.0 - 0.5) / max, 1e-5));
-    for kind in [RayKind::Ball, RayKind::OpponentGoal, RayKind::Wall, RayKind::Teammate] {
+    assert!(approx(
+        ray(&obs, 0, RayKind::Opponent),
+        (4.0 - 0.5) / max,
+        1e-5
+    ));
+    for kind in [
+        RayKind::Ball,
+        RayKind::OpponentGoal,
+        RayKind::Wall,
+        RayKind::Teammate,
+    ] {
         assert_eq!(ray(&obs, 0, kind), 1.0, "{kind:?} should be hidden");
     }
 }
@@ -96,11 +133,24 @@ fn without_occlusion_rays_see_through_everything() {
     cfg.sensors.occlusion = false;
     let hw = cfg.physics.pitch_width / 2.0;
     let max = cfg.sensors.ray_max_range;
-    let m = placed(&cfg, Vec2::new(-4.0, 0.0), Vec2::new(0.0, 0.0), Vec2::new(3.0, 0.0));
+    let m = placed(
+        &cfg,
+        Vec2::new(-4.0, 0.0),
+        Vec2::new(0.0, 0.0),
+        Vec2::new(3.0, 0.0),
+    );
     let obs = observe(&m, 0);
     assert!(approx(ray(&obs, 0, RayKind::Opponent), 3.5 / max, 1e-5));
-    assert!(approx(ray(&obs, 0, RayKind::Ball), (7.0 - 0.25) / max, 1e-5));
-    assert!(approx(ray(&obs, 0, RayKind::OpponentGoal), (hw + 4.0) / max, 1e-5));
+    assert!(approx(
+        ray(&obs, 0, RayKind::Ball),
+        (7.0 - 0.25) / max,
+        1e-5
+    ));
+    assert!(approx(
+        ray(&obs, 0, RayKind::OpponentGoal),
+        (hw + 4.0) / max,
+        1e-5
+    ));
     assert_eq!(ray(&obs, 0, RayKind::Teammate), 1.0);
 }
 
@@ -124,7 +174,12 @@ fn teammates_are_distinguished_from_opponents() {
 fn body_sense_reports_mirrored_velocity_kick_reach_and_cooldown() {
     let cfg = config(1);
     let vmax = cfg.physics.player_max_speed;
-    let mut m = placed(&cfg, Vec2::new(-3.0, 0.0), Vec2::new(5.0, 0.0), Vec2::new(5.8, 0.0));
+    let mut m = placed(
+        &cfg,
+        Vec2::new(-3.0, 0.0),
+        Vec2::new(5.0, 0.0),
+        Vec2::new(5.8, 0.0),
+    );
     m.players[0].body.vel = Vec2::new(3.0, -1.5);
     m.players[1].body.vel = Vec2::new(3.0, -1.5);
     m.players[1].kick_cooldown = cfg.kick_cooldown_ticks();
