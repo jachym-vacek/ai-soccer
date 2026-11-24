@@ -17,6 +17,8 @@ pub struct Env {
     head: usize,
     shaping_scale: f32,
     world_actions: Vec<Action>,
+    /// Per Player, its distance to the Ball before the current Tick.
+    dist_before: Vec<f32>,
 }
 
 impl Env {
@@ -28,6 +30,7 @@ impl Env {
             head: 0,
             shaping_scale: 1.0,
             world_actions: vec![Action::IDLE; p],
+            dist_before: vec![0.0; p],
             m,
         };
         env.fill_frames();
@@ -88,10 +91,9 @@ impl Env {
         let w_goal = rw.goal;
 
         let mut done = false;
-        let mut dist_before = [0.0f32; 64];
         for _ in 0..self.m.config.rules.decision_interval_ticks {
             let ball_before = self.m.ball.pos;
-            for (d, p) in dist_before.iter_mut().zip(&self.m.players) {
+            for (d, p) in self.dist_before.iter_mut().zip(&self.m.players) {
                 *d = (self.m.ball.pos - p.body.pos).length();
             }
             let ev = self.m.tick(&self.world_actions);
@@ -104,7 +106,7 @@ impl Env {
                 }
                 if !ev.kickoff() {
                     let d = (self.m.ball.pos - p.body.pos).length();
-                    *r += w_prox * (dist_before[i] - d);
+                    *r += w_prox * (self.dist_before[i] - d);
                     *r += w_prog * (self.m.ball.pos.x - ball_before.x) * p.team.attack_sign();
                 }
             }
