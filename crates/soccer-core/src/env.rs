@@ -4,14 +4,16 @@
 //! Actions passed to [`Env::step`] are in each Player's mirrored frame (the
 //! same frame as its Observation), so one Policy plays either Team.
 
-use crate::observation::{frame_len, observation_len};
+use crate::observation::{fill_stack, frame_len, observation_len};
 use crate::sim::Match;
 use crate::{Action, Config};
 
 #[derive(Clone, Debug)]
 pub struct Env {
     m: Match,
-    /// Per Player, a ring of `frame_stack` frames.
+    /// Per Player, a ring of `frame_stack` frames. Read oldest first, it is
+    /// the same stacked Observation as [`crate::observation::FrameStack`];
+    /// a ring avoids shifting frames every Decision Step.
     frames: Vec<f32>,
     /// Ring index of the oldest frame.
     head: usize,
@@ -131,12 +133,7 @@ impl Env {
         let (f, k) = self.stack();
         self.head = 0;
         for p in 0..self.m.players.len() {
-            let ring = &mut self.frames[p * f * k..(p + 1) * f * k];
-            self.m.observe(p, &mut ring[..f]);
-            let (first, rest) = ring.split_at_mut(f);
-            for chunk in rest.chunks_exact_mut(f) {
-                chunk.copy_from_slice(first);
-            }
+            fill_stack(&self.m, p, &mut self.frames[p * f * k..(p + 1) * f * k]);
         }
     }
 
