@@ -1,0 +1,26 @@
+# 1v1 PPO Self-play. Any field left out comes from the 1v1 preset
+# (simulation) or the defaults in python/ai_soccer/config.py.
+
+[rules]
+team_size = 1
+
+[rewards]
+goal = 1.0
+ball_proximity = 0.1
+ball_progress = 0.1
+kick = 0.01
+
+[network]
+hidden = [256, 256]
+activation = "tanh"
+
+[training]
+seed = 0
+device = "auto"  # CUDA when available: ~100k vs ~17k Decision Steps/s here
+total_decision_steps = 200_000_000
+
+[selfplay]
+checkpoint_interval = 20
+latest_ratio = 0.8
+past_ratio = 0.2
+scripted_bot_ratio = 0.05
