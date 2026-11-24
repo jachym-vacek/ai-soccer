@@ -4,8 +4,10 @@
 
 mod agent;
 mod input;
+mod overlay;
 mod session;
 
 pub use agent::AgentChoice;
 pub use input::{HumanInput, STICK_DEAD_ZONE};
+pub use overlay::{RayHit, RayView, ray_overlay};
 pub use session::Session;
