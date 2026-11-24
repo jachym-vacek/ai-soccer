@@ -60,3 +60,16 @@ fn rule_switches_section_exists_and_rejects_unknown_switches() {
     assert!(Config::from_toml_str("[rules.switches]\n").is_ok());
     assert!(Config::from_toml_str("[rules.switches]\noffside = true").is_err());
 }
+
+#[test]
+fn a_runs_frozen_experiment_config_yields_its_simulation_sections() {
+    let run = "[sensors]\nrays = 16\nframe_stack = 2\n\n[network]\nhidden = [64]\n\
+               [training]\nseed = 3\n[selfplay]\nelo_k = 16.0\n";
+    let c = Config::from_experiment_toml_str(run).unwrap();
+    assert_eq!(c.sensors.rays, 16);
+    assert_eq!(c.sensors.frame_stack, 2);
+    assert_eq!(c.physics, Config::preset(1).physics);
+    // Typos in the simulation sections and unknown sections are still errors.
+    assert!(Config::from_experiment_toml_str("[sensors]\nrayz = 3").is_err());
+    assert!(Config::from_experiment_toml_str("[nework]\nhidden = [64]").is_err());
+}

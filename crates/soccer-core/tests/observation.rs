@@ -236,3 +236,31 @@ fn kickoff_observations_are_identical_for_both_teams() {
         }
     }
 }
+
+#[test]
+fn a_players_frame_stack_matches_what_env_gives_the_policy() {
+    use soccer_core::observation::{FrameStack, observation_len};
+    use soccer_core::{Env, Movement};
+    let mut cfg = config(1);
+    cfg.sensors.frame_stack = 3;
+    let mut env = Env::new(&cfg);
+    let n = observation_len(&cfg);
+    let mut obs = vec![0.0; 2 * n];
+    let mut rew = vec![0.0; 2];
+    env.reset(&mut obs);
+    let mut stacks: Vec<FrameStack> = (0..2).map(|p| FrameStack::new(env.state(), p)).collect();
+    for step in 0..12 {
+        for (p, s) in stacks.iter().enumerate() {
+            assert_eq!(s.observation(), &obs[p * n..(p + 1) * n], "step {step}, player {p}");
+        }
+        let mv = Movement::ALL[step % 9];
+        env.step(
+            &[act(mv, step % 2 == 0), act(Movement::W, false)],
+            &mut obs,
+            &mut rew,
+        );
+        for (p, s) in stacks.iter_mut().enumerate() {
+            s.push(env.state(), p);
+        }
+    }
+}

@@ -165,6 +165,17 @@ impl Config {
         Ok(config)
     }
 
+    /// Parse a whole experiment config (such as a run's frozen `config.toml`),
+    /// keeping only the simulation sections; the training-only sections
+    /// (`network`, `training`, `selfplay`) belong to the Python side.
+    pub fn from_experiment_toml_str(s: &str) -> Result<Config, String> {
+        let mut table: toml::Table = toml::from_str(s).map_err(|e| e.to_string())?;
+        for section in ["network", "training", "selfplay"] {
+            table.remove(section);
+        }
+        Config::from_toml_str(&toml::to_string(&table).map_err(|e| e.to_string())?)
+    }
+
     pub fn from_toml_file(path: impl AsRef<std::path::Path>) -> Result<Config, String> {
         let s = std::fs::read_to_string(path.as_ref()).map_err(|e| e.to_string())?;
         Config::from_toml_str(&s)
