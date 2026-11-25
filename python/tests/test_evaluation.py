@@ -1,6 +1,7 @@
 """Evaluation Matches between Agents."""
 
 import numpy as np
+import torch
 
 from ai_soccer.agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from ai_soccer.config import NetworkConfig, load_experiment
@@ -39,8 +40,9 @@ def test_policy_agent_plays_valid_actions():
     net = ActorCritic(env.observation_len, NetworkConfig(hidden=[8]))
     agent = PolicyAgent(net)
     obs = env.reset()
-    a = agent.act(env, obs[:, [1]], np.arange(4), [1])
-    assert a.shape == (4, 1, 2) and a.dtype == np.int64
+    seats = np.stack([np.arange(4), np.ones(4, dtype=np.int64)], axis=1)
+    a = agent.act(env, obs[seats[:, 0], seats[:, 1]], seats)
+    assert a.shape == (4, 2) and a.dtype == np.int64
     assert (a[..., 0] < 9).all() and (a[..., 1] < 2).all()
 
 
@@ -50,3 +52,13 @@ def test_play_matches_counts_goals_whatever_the_reward_weights():
     odd = play_matches(no_goal_reward, [(ScriptedBotAgent(), RandomAgent(), 8)], seed=0)[0]
     assert plain.sum() > 0
     assert np.array_equal(plain, odd)
+
+
+def test_evaluation_leaves_the_training_random_stream_untouched():
+    torch.manual_seed(5)
+    expected = torch.rand(3)
+    torch.manual_seed(5)
+    net = ActorCritic(short_matches().make_env(1, seed=0).observation_len, NetworkConfig(hidden=[8]))
+    torch.manual_seed(5)
+    evaluate(short_matches(), PolicyAgent(net), {"random": RandomAgent()}, n_matches=2, seed=0)
+    assert torch.equal(torch.rand(3), expected)

@@ -16,6 +16,7 @@ import torch
 
 from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from .config import Experiment, NetworkConfig, load_experiment_file
+from .lineup import AWAY, HOME, Lineup
 from .policy import load_policy
 
 
@@ -25,27 +26,17 @@ def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
     `[n, 2]` (Home, Away). Each Agent is queried once per Decision Step."""
     total = sum(n for _, _, n in pairings)
     env = exp.make_env(total, seed=seed)
-    ts = env.team_size
-    home, away = list(range(ts)), list(range(ts, 2 * ts))
-
-    # One (Agent, matches, players) entry per Agent and side, so each Agent
-    # runs one batched forward per side per Decision Step.
-    slots: dict[tuple[int, int], tuple[object, list[int], list[int]]] = {}
+    lineup = Lineup(total, env.team_size)
     start = 0
     for h, a, n in pairings:
-        for side, (agent, players) in enumerate(((h, home), (a, away))):
-            entry = slots.setdefault((id(agent), side), (agent, [], players))
-            entry[1].extend(range(start, start + n))
+        lineup.seat(np.arange(start, start + n), HOME, h)
+        lineup.seat(np.arange(start, start + n), AWAY, a)
         start += n
-    plan = [(agent, np.array(m, dtype=np.int64), p) for agent, m, p in slots.values()]
 
     scores = np.zeros((total, 2), dtype=np.int64)
     obs = env.reset()
-    actions = np.zeros((total, 2 * ts, 2), dtype=np.int64)
     while True:
-        for agent, m, players in plan:
-            sel = np.ix_(m, players)
-            actions[sel] = agent.act(env, obs[sel], m, players)
+        actions, _ = lineup.act(env, obs)
         obs, _, done, goals = env.step(actions)
         scores += goals
         if done.any():
@@ -75,9 +66,17 @@ class EvalResult:
 
 def evaluate(exp: Experiment, candidate, opponents: dict, n_matches: int, seed: int) -> dict[str, EvalResult]:
     """`candidate` vs each named opponent over `n_matches` Matches, playing
-    Home in the first half and Away in the second half."""
+    Home in the first half and Away in the second half. Runs on its own
+    torch random stream (seeded by `seed`), so evaluating never shifts the
+    caller's stream, e.g. training's."""
     if n_matches < 2:
         raise ValueError("evaluate needs n_matches >= 2 (one per side)")
+    with torch.random.fork_rng():
+        torch.manual_seed(seed)
+        return _evaluate(exp, candidate, opponents, n_matches, seed)
+
+
+def _evaluate(exp: Experiment, candidate, opponents: dict, n_matches: int, seed: int) -> dict[str, EvalResult]:
     first = n_matches // 2
     pairings = []
     for opp in opponents.values():

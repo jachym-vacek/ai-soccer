@@ -97,6 +97,10 @@ _Avoid_: Bonus, auxiliary reward
 The collection of past Checkpoints that the learning Policy is matched against during Self-play.
 _Avoid_: League, population
 
+**Lineup**:
+Which Agent plays each Team in each Match of a batch. It gathers each Agent's Observations, collects their Actions, and tells which Players' samples belong to the learning Policy.
+_Avoid_: Seating, assignment
+
 **Rating**:
 An Elo score for each Checkpoint, measuring its strength relative to the others.
 _Avoid_: Score (a Score is goals in a Match), rank

@@ -34,6 +34,7 @@ from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
 from .config import Experiment, load_experiment_file
 from .evaluation import evaluate
 from .files import write_atomic
+from .lineup import AWAY, HOME, Lineup
 from .policy import ActorCritic, load_policy
 from .selfplay import LATEST, SCRIPTED_BOT, Matchmaker, Ratings, shaping_scale
 from .weights import export_policy
@@ -114,12 +115,23 @@ def train(
     rating_meta: dict[str, dict] = {}
     pool: list[dict] = []  # actor state dicts (CPU) of past Checkpoints
     pool_names: list[str] = []
-    opponents: dict[int, ActorCritic] = {}
+    opponents: dict[int, PolicyAgent] = {}  # by Pool index
+    learner = PolicyAgent(net, device, name="latest")  # Lineup never calls it
+    bot = ScriptedBotAgent()
     refresh_past = False
     writer = SummaryWriter(str(run_dir / "tb"))
 
     def pool_policy(i: int) -> ActorCritic:
         return load_policy(O, exp.network, pool[i], device, actor_only=True)
+
+    def seat_away(matches: np.ndarray) -> None:
+        """Seat Matchmaker draws on the Away side of `matches`, lowest
+        Pool index first so new Agents join the Lineup in a stable order."""
+        order = np.argsort(assign[matches], kind="stable")
+        matches = matches[order]
+        ids = assign[matches]
+        agents = [learner if i == LATEST else bot if i == SCRIPTED_BOT else opponents[int(i)] for i in ids]
+        lineup.seat(matches, AWAY, agents)
 
     obs_buf = torch.zeros((T, N, P, O), device=device)
     act_buf = torch.zeros((T, N, P, 2), dtype=torch.long, device=device)
@@ -130,6 +142,9 @@ def train(
     mask_buf = torch.zeros((T, N, P), dtype=torch.bool, device=device)
 
     assign = mm.sample(N)
+    lineup = Lineup(N, ts, learner=learner)
+    lineup.seat(np.arange(N), HOME, learner)
+    seat_away(np.arange(N))
     next_obs = torch.tensor(env.reset(), device=device)
     next_done = torch.zeros(N, device=device)
     global_steps = 0
@@ -153,26 +168,18 @@ def train(
             k = min(sp.past_opponents_active, len(pool))
             mm.set_active_past(sorted(rng.choice(len(pool), size=k, replace=False).tolist()))
         needed = set(mm.active_past) | {int(i) for i in assign if i >= 0}
-        opponents = {i: opponents.get(i) or pool_policy(i) for i in needed}
+        opponents = {i: opponents.get(i) or PolicyAgent(pool_policy(i), device) for i in needed}
 
         goals = 0
         matches_finished = 0
         for step in range(T):
             obs_buf[step] = next_obs
             done_buf[step] = next_done
-            mask = np.ones((N, P), dtype=bool)
-            mask[:, ts:] = (assign == LATEST)[:, None]
-            mask_buf[step] = torch.from_numpy(mask)
-
             with torch.no_grad():
                 a, logp, v = net.sample_with_value(next_obs)
-            actions = a.cpu().numpy()
-            bot = assign == SCRIPTED_BOT
-            if bot.any():
-                actions[bot, ts:] = env.scripted_bot_actions()[bot, ts:]
-            for oid in np.unique(assign[assign >= 0]):
-                m = np.nonzero(assign == oid)[0]
-                actions[m, ts:] = opponents[int(oid)].act(next_obs[m, ts:]).cpu().numpy()
+            others, mask = lineup.act(env, next_obs)
+            actions = np.where(mask[..., None], a.cpu().numpy(), others)
+            mask_buf[step] = torch.from_numpy(mask)
             act_buf[step] = torch.from_numpy(actions)
             logp_buf[step] = logp
             val_buf[step] = v
@@ -186,6 +193,7 @@ def train(
                 ended = np.nonzero(done_np)[0]
                 matches_finished += len(ended)
                 assign[ended] = mm.sample(len(ended))
+                seat_away(ended)
         global_steps += steps_per_iter
         rollout_seconds = time.perf_counter() - t_iter
 
