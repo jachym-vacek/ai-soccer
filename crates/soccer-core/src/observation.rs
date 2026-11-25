@@ -96,39 +96,91 @@ pub fn fill_stack(m: &Match, player: usize, stacked: &mut [f32]) {
     }
 }
 
-/// One Player's stacked Observation, built the same way [`crate::Env`] builds
-/// it: at the start every slot holds the first frame; each Decision Step drops
-/// the oldest frame and appends the current one. Frames are oldest first.
+/// Every Player's stacked Observation for one Match: what a Policy is given.
+/// At the start every slot holds the Player's current frame; each Decision
+/// Step drops the oldest frame and appends the current one. Read back oldest
+/// first. Used by [`crate::Env`] in training and by the Viewer, so both build
+/// Observations the same way.
 #[derive(Clone, Debug)]
-pub struct FrameStack {
+pub struct FrameStacks {
     frame: usize,
-    stacked: Vec<f32>,
+    stack: usize,
+    /// Per Player, a ring of `stack` frames; a ring avoids shifting frames
+    /// every Decision Step.
+    frames: Vec<f32>,
+    /// Ring index of the oldest frame (the same for every Player).
+    head: usize,
 }
 
-impl FrameStack {
-    /// A stack filled with `player`'s current frame.
-    pub fn new(m: &Match, player: usize) -> FrameStack {
-        let frame = frame_len(&m.config);
-        let mut stacked = vec![0.0; observation_len(&m.config)];
-        fill_stack(m, player, &mut stacked);
-        FrameStack { frame, stacked }
+impl FrameStacks {
+    /// Stacks filled with every Player's current frame.
+    pub fn new(m: &Match) -> FrameStacks {
+        let mut s = FrameStacks {
+            frame: 0,
+            stack: 0,
+            frames: vec![],
+            head: 0,
+        };
+        s.reset(m);
+        s
     }
 
-    /// Drop the oldest frame and append `player`'s current one. If the
-    /// Observation layout changed (new sensor config), start afresh.
-    pub fn push(&mut self, m: &Match, player: usize) {
-        if self.stacked.len() != observation_len(&m.config) || self.frame != frame_len(&m.config) {
-            *self = FrameStack::new(m, player);
+    /// Start afresh (e.g. a new Match): every slot holds the current frame.
+    pub fn reset(&mut self, m: &Match) {
+        self.frame = frame_len(&m.config);
+        self.stack = m.config.sensors.frame_stack as usize;
+        let per = self.frame * self.stack;
+        self.frames.resize(m.players.len() * per, 0.0);
+        self.head = 0;
+        for (p, ring) in self.frames.chunks_exact_mut(per).enumerate() {
+            fill_stack(m, p, ring);
+        }
+    }
+
+    /// A Decision Step: overwrite every Player's oldest frame with its
+    /// current one. If the Observation layout or the Players changed,
+    /// start afresh instead.
+    pub fn push(&mut self, m: &Match) {
+        let per = self.frame * self.stack;
+        if self.frame != frame_len(&m.config)
+            || self.stack != m.config.sensors.frame_stack as usize
+            || self.frames.len() != m.players.len() * per
+        {
+            self.reset(m);
             return;
         }
-        self.stacked.copy_within(self.frame.., 0);
-        let start = self.stacked.len() - self.frame;
-        m.observe(player, &mut self.stacked[start..]);
+        let start = self.head * self.frame;
+        for (p, ring) in self.frames.chunks_exact_mut(per).enumerate() {
+            m.observe(p, &mut ring[start..start + self.frame]);
+        }
+        self.head = (self.head + 1) % self.stack;
     }
 
-    /// The stacked Observation, as given to a Policy.
-    pub fn observation(&self) -> &[f32] {
-        &self.stacked
+    /// Length of one stacked Observation.
+    pub fn observation_len(&self) -> usize {
+        self.frame * self.stack
+    }
+
+    /// Write `player`'s stacked Observation, oldest frame first, into `out`
+    /// (len = [`observation_len`](Self::observation_len)).
+    pub fn write_observation(&self, player: usize, out: &mut [f32]) {
+        let per = self.observation_len();
+        assert_eq!(out.len(), per);
+        let ring = &self.frames[player * per..(player + 1) * per];
+        // Oldest first: ring[head..] then ring[..head].
+        let split = self.head * self.frame;
+        let tail = per - split;
+        out[..tail].copy_from_slice(&ring[split..]);
+        out[tail..].copy_from_slice(&ring[..split]);
+    }
+
+    /// Write every Player's stacked Observation, Player by Player.
+    pub fn write_all(&self, out: &mut [f32]) {
+        let per = self.observation_len();
+        assert_eq!(out.len(), self.frames.len());
+        for (p, o) in out.chunks_exact_mut(per).enumerate() {
+            self.write_observation(p, o);
+        }
     }
 }
 

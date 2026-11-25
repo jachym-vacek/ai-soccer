@@ -4,7 +4,7 @@
 //! Actions passed to [`Env::step`] are in each Player's mirrored frame (the
 //! same frame as its Observation), so one Policy plays either Team.
 
-use crate::observation::{fill_stack, frame_len, observation_len};
+use crate::observation::FrameStacks;
 use crate::sim::Match;
 use crate::{Action, Config};
 
@@ -21,12 +21,8 @@ pub struct StepOutcome {
 #[derive(Clone, Debug)]
 pub struct Env {
     m: Match,
-    /// Per Player, a ring of `frame_stack` frames. Read oldest first, it is
-    /// the same stacked Observation as [`crate::observation::FrameStack`];
-    /// a ring avoids shifting frames every Decision Step.
-    frames: Vec<f32>,
-    /// Ring index of the oldest frame.
-    head: usize,
+    /// Every Player's stacked Observation.
+    stacks: FrameStacks,
     shaping_scale: f32,
     world_actions: Vec<Action>,
     /// Per Player, its distance to the Ball before the current Tick.
@@ -42,16 +38,13 @@ impl Env {
     pub fn with_seed(config: &Config, seed: u64) -> Env {
         let m = Match::with_seed(config, seed);
         let p = m.players.len();
-        let mut env = Env {
-            frames: vec![0.0; p * observation_len(config)],
-            head: 0,
+        Env {
+            stacks: FrameStacks::new(&m),
             shaping_scale: 1.0,
             world_actions: vec![Action::IDLE; p],
             dist_before: vec![0.0; p],
             m,
-        };
-        env.fill_frames();
-        env
+        }
     }
 
     pub fn config(&self) -> &Config {
@@ -74,8 +67,8 @@ impl Env {
     /// Start a new Match at Kickoff and write its first stacked Observations.
     pub fn reset(&mut self, obs: &mut [f32]) {
         self.m.restart();
-        self.fill_frames();
-        self.write_obs(obs);
+        self.stacks.reset(&self.m);
+        self.stacks.write_all(obs);
     }
 
     /// Apply `actions` (one per Player, mirrored frame) for one Decision Step.
@@ -134,51 +127,9 @@ impl Env {
         if out.done {
             self.reset(obs);
         } else {
-            self.push_frame();
-            self.write_obs(obs);
+            self.stacks.push(&self.m);
+            self.stacks.write_all(obs);
         }
         out
-    }
-
-    fn stack(&self) -> (usize, usize) {
-        (
-            frame_len(&self.m.config),
-            self.m.config.sensors.frame_stack as usize,
-        )
-    }
-
-    fn fill_frames(&mut self) {
-        let (f, k) = self.stack();
-        self.head = 0;
-        for p in 0..self.m.players.len() {
-            fill_stack(&self.m, p, &mut self.frames[p * f * k..(p + 1) * f * k]);
-        }
-    }
-
-    /// Overwrite the oldest frame with the current one.
-    fn push_frame(&mut self) {
-        let (f, k) = self.stack();
-        let slot = self.head;
-        for p in 0..self.m.players.len() {
-            let start = p * f * k + slot * f;
-            self.m.observe(p, &mut self.frames[start..start + f]);
-        }
-        self.head = (self.head + 1) % k;
-    }
-
-    fn write_obs(&self, obs: &mut [f32]) {
-        let (f, k) = self.stack();
-        assert_eq!(obs.len(), self.m.players.len() * f * k);
-        for (ring, dst) in self
-            .frames
-            .chunks_exact(f * k)
-            .zip(obs.chunks_exact_mut(f * k))
-        {
-            // Oldest first: ring[head..] then ring[..head].
-            let split = self.head * f;
-            let tail = f * k - split;
-            dst[..tail].copy_from_slice(&ring[split..]);
-            dst[tail..].copy_from_slice(&ring[..split]);
-        }
     }
 }

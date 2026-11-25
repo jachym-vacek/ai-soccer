@@ -241,35 +241,74 @@ fn kickoff_observations_are_identical_for_both_teams() {
     }
 }
 
+/// Every Player's stacked Observation, oldest frame first.
+fn stacked(stacks: &soccer_core::observation::FrameStacks, players: usize, n: usize) -> Vec<f32> {
+    let mut out = vec![f32::NAN; players * n];
+    for (p, o) in out.chunks_exact_mut(n).enumerate() {
+        stacks.write_observation(p, o);
+    }
+    out
+}
+
 #[test]
-fn a_players_frame_stack_matches_what_env_gives_the_policy() {
-    use soccer_core::observation::{FrameStack, observation_len};
-    use soccer_core::{Env, Movement};
+fn frame_stacks_start_full_of_the_first_frame_then_keep_the_latest_oldest_first() {
+    use soccer_core::observation::{FrameStacks, observation_len};
+    use soccer_core::{Action, Movement};
     let mut cfg = config(1);
     cfg.sensors.frame_stack = 3;
-    let mut env = Env::new(&cfg);
-    let n = observation_len(&cfg);
-    let mut obs = vec![0.0; 2 * n];
-    let mut rew = vec![0.0; 2];
-    env.reset(&mut obs);
-    let mut stacks: Vec<FrameStack> = (0..2).map(|p| FrameStack::new(env.state(), p)).collect();
-    for step in 0..12 {
-        for (p, s) in stacks.iter().enumerate() {
+    let (f, n) = (frame_len(&cfg), observation_len(&cfg));
+    let mut m = Match::new(&cfg);
+    let mut stacks = FrameStacks::new(&m);
+    let mut history: Vec<[Vec<f32>; 2]> = vec![[observe(&m, 0), observe(&m, 1)]];
+    for step in 0..8 {
+        let got = stacked(&stacks, 2, n);
+        for p in 0..2 {
+            let newest: Vec<&Vec<f32>> = history.iter().rev().take(3).map(|h| &h[p]).collect();
+            let mut want: Vec<f32> = vec![];
+            for i in (0..3).rev() {
+                want.extend(newest.get(i).copied().unwrap_or(newest[newest.len() - 1]));
+            }
             assert_eq!(
-                s.observation(),
-                &obs[p * n..(p + 1) * n],
+                &got[p * n..(p + 1) * n],
+                &want[..],
                 "step {step}, player {p}"
             );
+            assert_eq!(&got[p * n + 2 * f..(p + 1) * n], &observe(&m, p)[..]);
         }
         let mv = Movement::ALL[step % 9];
-        env.step(
-            &[act(mv, step % 2 == 0), act(Movement::W, false)],
-            &mut obs,
-            &mut rew,
-        );
-        for (p, s) in stacks.iter_mut().enumerate() {
-            s.push(env.state(), p);
+        for _ in 0..cfg.rules.decision_interval_ticks {
+            m.tick(&[act(mv, step % 2 == 0), Action::IDLE]);
         }
+        stacks.push(&m);
+        history.push([observe(&m, 0), observe(&m, 1)]);
+    }
+    stacks.reset(&m);
+    let fresh = stacked(&stacks, 2, n);
+    for p in 0..2 {
+        for slot in 0..3 {
+            assert_eq!(
+                &fresh[p * n + slot * f..p * n + (slot + 1) * f],
+                &observe(&m, p)[..]
+            );
+        }
+    }
+}
+
+#[test]
+fn frame_stacks_start_afresh_when_the_observation_layout_changes() {
+    use soccer_core::observation::{FrameStacks, observation_len};
+    let cfg = config(1);
+    let mut m = Match::new(&cfg);
+    let mut stacks = FrameStacks::new(&m);
+    let mut fewer = cfg.clone();
+    fewer.sensors.rays = 8;
+    m.set_config(fewer.clone()).unwrap();
+    stacks.push(&m);
+    let n = observation_len(&fewer);
+    let got = stacked(&stacks, 2, n);
+    let f = frame_len(&fewer);
+    for slot in 0..fewer.sensors.frame_stack as usize {
+        assert_eq!(&got[slot * f..(slot + 1) * f], &observe(&m, 0)[..]);
     }
 }
 
