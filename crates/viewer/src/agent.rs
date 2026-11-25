@@ -2,6 +2,7 @@
 
 use crate::runs::checkpoints_in;
 use soccer_core::agents::{Rng, random_action, scripted_bot_action};
+use soccer_core::observation::ObservationSpec;
 use soccer_core::policy::Policy;
 use soccer_core::{Action, Match};
 use std::path::PathBuf;
@@ -62,6 +63,11 @@ pub(crate) trait Agent {
     fn problem(&self) -> Option<String> {
         None
     }
+
+    /// Why the Agent may be playing badly although it plays, if it may.
+    fn warning(&self) -> Option<String> {
+        None
+    }
 }
 
 struct ScriptedBot;
@@ -85,6 +91,9 @@ struct CheckpointAgent {
     loaded: Option<(String, Policy)>,
     rng: Rng,
     mismatch: Option<String>,
+    /// The current settings give Observations of the right length but a
+    /// different meaning than the Checkpoint was trained on.
+    misread: Option<String>,
     load_error: Option<String>,
 }
 
@@ -95,13 +104,14 @@ impl CheckpointAgent {
             loaded,
             rng: Rng::new(seed),
             mismatch: None,
+            misread: None,
             load_error: None,
         }
     }
 }
 
 impl Agent for CheckpointAgent {
-    fn act(&mut self, _m: &Match, _player: usize, obs: &[f32]) -> Action {
+    fn act(&mut self, m: &Match, _player: usize, obs: &[f32]) -> Action {
         let Some((_, policy)) = &self.loaded else {
             return Action::IDLE;
         };
@@ -115,6 +125,17 @@ impl Agent for CheckpointAgent {
             return Action::IDLE;
         }
         self.mismatch = None;
+        self.misread = policy.observation_spec().and_then(|trained| {
+            let now = ObservationSpec::of(m.config());
+            if trained == &now {
+                return None;
+            }
+            let why = trained.mismatch(&now)?;
+            Some(format!(
+                "The Checkpoint was trained on different Observations ({why}); \
+                 it plays on, but may misread what it sees."
+            ))
+        });
         policy.sample_action(obs, &mut self.rng)
     }
 
@@ -148,6 +169,10 @@ impl Agent for CheckpointAgent {
             );
         }
         self.mismatch.clone().or_else(|| self.load_error.clone())
+    }
+
+    fn warning(&self) -> Option<String> {
+        self.misread.clone()
     }
 }
 

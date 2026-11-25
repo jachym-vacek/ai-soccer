@@ -84,6 +84,12 @@ class Experiment:
         return soccer_core.BatchEnv(n_matches, config=self.sim_toml, seed=seed)
 
     @property
+    def observation_spec(self) -> str:
+        """What this experiment's Observations mean (soccer-core's canonical
+        text), stored with every Checkpoint."""
+        return soccer_core.observation_spec(self.sim_toml)
+
+    @property
     def sim(self) -> dict:
         return tomllib.loads(self.sim_toml)
 

@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+import soccer_core
 import torch
 from torch import nn
 
@@ -39,7 +40,7 @@ def build() -> ActorCritic:
 def main() -> None:
     net = build()
     OUT.mkdir(parents=True, exist_ok=True)
-    export_policy(net, OUT / "parity.policy.bin")
+    export_policy(net, OUT / "parity.policy.bin", soccer_core.observation_spec(""))
     rng = np.random.default_rng(7)
     x = np.concatenate([
         rng.uniform(0, 1, (6, OBS_LEN)),  # Observation-like values

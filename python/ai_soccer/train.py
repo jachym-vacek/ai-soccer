@@ -29,6 +29,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+import soccer_core
 import torch
 
 from .agents import PolicyAgent
@@ -98,8 +99,14 @@ def train(
     net = ActorCritic(O, exp.network).to(device)
     if init_from is not None:
         state = Run.load_checkpoint_file(init_from, device)
-        if state.obs_len != O or state.network != exp.network:
-            raise ValueError(f"{init_from} has a different Observation length or network than this run")
+        if state.network != exp.network:
+            raise ValueError(f"{init_from} has a different network than this run")
+        if state.observation is not None:
+            why = soccer_core.observation_spec_mismatch(state.observation, exp.observation_spec)
+            if why:
+                raise ValueError(f"{init_from} was trained on different Observations: {why}")
+        elif state.obs_len != O:
+            raise ValueError(f"{init_from} has a different Observation length than this run")
         net.load_state_dict(state.model)
         run.record_init_from(init_from)
     opt = torch.optim.Adam(net.parameters(), lr=t.learning_rate, eps=1e-5)

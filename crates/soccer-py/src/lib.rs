@@ -7,7 +7,7 @@
 use numpy::{PyArray1, PyArray2, PyArray3, PyArrayMethods, PyReadonlyArray3};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use sim::observation::{RayKind, frame_len};
+use sim::observation::{ObservationSpec, RayKind, frame_len};
 use sim::{Action, Config, MOVEMENT_OPTIONS, SIM_SECTIONS, TICKS_PER_SECOND};
 
 #[pyclass(module = "soccer_core")]
@@ -204,9 +204,27 @@ impl BatchEnv {
     }
 }
 
+/// The Observation spec (canonical TOML text) of a simulation config given
+/// as TOML text: what the numbers of its Observations mean.
+#[pyfunction]
+fn observation_spec(config: &str) -> PyResult<String> {
+    let c = Config::from_toml_str(config).map_err(PyValueError::new_err)?;
+    Ok(ObservationSpec::of(&c).to_toml())
+}
+
+/// `None` if Observations under spec `now` mean the same as under `trained`;
+/// otherwise what differs.
+#[pyfunction]
+fn observation_spec_mismatch(trained: &str, now: &str) -> PyResult<Option<String>> {
+    let parse = |s: &str| ObservationSpec::from_toml(s).map_err(PyValueError::new_err);
+    Ok(parse(trained)?.mismatch(&parse(now)?))
+}
+
 #[pymodule]
 fn soccer_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<BatchEnv>()?;
+    m.add_function(wrap_pyfunction!(observation_spec, m)?)?;
+    m.add_function(wrap_pyfunction!(observation_spec_mismatch, m)?)?;
     m.add("MOVEMENT_OPTIONS", MOVEMENT_OPTIONS)?;
     m.add("TICKS_PER_SECOND", TICKS_PER_SECOND)?;
     m.add("SIM_SECTIONS", SIM_SECTIONS)?;

@@ -40,6 +40,7 @@ A `torch.save` dict, loaded as `runs.CheckpointState`:
 | `network`        | the `[network]` config, as a dict                        |
 | `model`          | the whole ActorCritic's state dict (actor and critic)    |
 | `optimizer`      | the Adam optimizer's state dict                          |
+| `observation`    | the Observation spec text the Policy was trained with ([policy-weights.md](policy-weights.md#observation-spec)); absent in older Checkpoints |
 
 ## `checkpoints/ckpt_NNNNNN.policy.bin`
 

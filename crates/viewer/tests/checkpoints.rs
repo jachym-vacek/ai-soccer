@@ -186,3 +186,51 @@ fn human_plays_one_player_and_the_teams_checkpoint_plays_the_teammate() {
         p[1].body.vel
     );
 }
+
+#[test]
+fn a_checkpoint_warns_but_plays_on_when_the_observations_mean_something_else() {
+    let root = tempfile::tempdir().unwrap();
+    let run = make_run(root.path(), "r");
+    write_checkpoint_with_spec(&run, "ckpt_000001", &run_config(), E);
+    let mut s = Session::new(run_config(), 0);
+    s.set_agent(Team::Home, checkpoint(&run, "ckpt_000001"))
+        .unwrap();
+    run_ticks(&mut s, 8);
+    assert_eq!(
+        s.agent_warning(Team::Home),
+        None,
+        "trained with these sensors"
+    );
+
+    // Sector Rays: same Observation length, different meaning.
+    let mut c = s.config().clone();
+    c.sensors.ray_shape = soccer_core::RayShape::Sector;
+    s.apply_config(c).unwrap();
+    run_ticks(&mut s, 8);
+    let warning = s.agent_warning(Team::Home).expect("a warning");
+    assert!(warning.contains("ray_shape"), "{warning}");
+    assert_eq!(s.agent_problem(Team::Home), None, "it still plays");
+    assert!(
+        s.state().players[0].body.vel.x > 0.0,
+        "and keeps running East"
+    );
+
+    s.reset_config();
+    run_ticks(&mut s, 8);
+    assert_eq!(s.agent_warning(Team::Home), None);
+}
+
+#[test]
+fn an_old_checkpoint_without_a_spec_gives_no_warning() {
+    let root = tempfile::tempdir().unwrap();
+    let run = make_run(root.path(), "r");
+    write_checkpoint(&run, "ckpt_000001", &run_config(), E);
+    let mut s = Session::new(run_config(), 0);
+    s.set_agent(Team::Home, checkpoint(&run, "ckpt_000001"))
+        .unwrap();
+    let mut c = s.config().clone();
+    c.sensors.ray_shape = soccer_core::RayShape::Sector;
+    s.apply_config(c).unwrap();
+    run_ticks(&mut s, 8);
+    assert_eq!(s.agent_warning(Team::Home), None);
+}

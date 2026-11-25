@@ -16,7 +16,7 @@ from .files import write_atomic
 from .policy import HEAD_SIZES, ActorCritic
 
 MAGIC = b"AISP"
-VERSION = 1
+VERSION = 2  # what export_policy writes; read_policy also reads 1
 
 _NAMES = {nn.ReLU: "relu", nn.Tanh: "tanh", nn.Sigmoid: "sigmoid", nn.ELU: "elu", nn.Identity: "identity"}
 
@@ -32,12 +32,16 @@ def _actor_layers(net: ActorCritic) -> list[tuple[nn.Linear, str]]:
     return out
 
 
-def export_policy(net: ActorCritic, path) -> None:
-    """Write the actor as a weight file. Written to a temp file and renamed, so
-    a reader polling the folder never sees a partial file."""
+def export_policy(net: ActorCritic, path, observation_spec: str) -> None:
+    """Write the actor as a weight file, with the Observation spec it was
+    trained with (`soccer_core.observation_spec`). Written to a temp file and
+    renamed, so a reader polling the folder never sees a partial file."""
     layers = _actor_layers(net)
+    spec = observation_spec.encode("utf-8")
     buf = bytearray(MAGIC)
-    buf += struct.pack("<3I", VERSION, net.obs_len, len(HEAD_SIZES))
+    buf += struct.pack("<2I", VERSION, net.obs_len)
+    buf += struct.pack("<I", len(spec)) + spec
+    buf += struct.pack("<I", len(HEAD_SIZES))
     buf += struct.pack(f"<{len(HEAD_SIZES)}I", *HEAD_SIZES)
     buf += struct.pack("<I", len(layers))
     for lin, act in layers:
@@ -61,6 +65,7 @@ _ACT_FNS = {
 @dataclass
 class PolicyFile:
     obs_len: int
+    spec: str | None  # Observation spec text; None in version-1 files
     head_sizes: list[int]
     layers: list[tuple[np.ndarray, np.ndarray, str]]  # (W [out, in], b [out], activation)
 
@@ -75,10 +80,17 @@ def read_policy(path) -> PolicyFile:
     b = Path(path).read_bytes()
     if b[:4] != MAGIC:
         raise ValueError("not a policy weight file")
-    version, obs_len, n_heads = struct.unpack_from("<3I", b, 4)
-    if version != VERSION:
+    version, obs_len = struct.unpack_from("<2I", b, 4)
+    if version not in (1, 2):
         raise ValueError(f"unsupported policy file version {version}")
-    off = 16
+    off = 12
+    spec = None
+    if version >= 2:
+        (n,) = struct.unpack_from("<I", b, off)
+        spec = b[off + 4 : off + 4 + n].decode("utf-8")
+        off += 4 + n
+    (n_heads,) = struct.unpack_from("<I", b, off)
+    off += 4
     heads = list(struct.unpack_from(f"<{n_heads}I", b, off))
     off += 4 * n_heads
     (n_layers,) = struct.unpack_from("<I", b, off)
@@ -96,4 +108,4 @@ def read_policy(path) -> PolicyFile:
         layers.append((w, bias, act))
     if off != len(b):
         raise ValueError("trailing bytes in policy file")
-    return PolicyFile(obs_len, heads, layers)
+    return PolicyFile(obs_len, spec, heads, layers)

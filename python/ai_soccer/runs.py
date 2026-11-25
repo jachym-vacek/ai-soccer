@@ -36,6 +36,7 @@ class CheckpointState:
     network: NetworkConfig
     model: dict  # the whole ActorCritic's state dict
     optimizer: dict
+    observation: str | None = None  # Observation spec text; None in older Checkpoints
 
 
 @dataclass
@@ -85,7 +86,9 @@ class Run:
         self, name: str, net: ActorCritic, opt: torch.optim.Optimizer, iteration: int, decision_steps: int
     ) -> None:
         """Write Checkpoint `name` for both sides: the `.pt` state for Python
-        and the `.policy.bin` Policy for Rust, each atomically."""
+        and the `.policy.bin` Policy for Rust, each atomically. Both record
+        the Observation spec the Policy was trained with."""
+        spec = self.experiment.observation_spec
         state = {
             "iteration": iteration,
             "decision_steps": decision_steps,
@@ -93,9 +96,10 @@ class Run:
             "network": dataclasses.asdict(self.experiment.network),
             "model": net.state_dict(),
             "optimizer": opt.state_dict(),
+            "observation": spec,
         }
         write_atomic(self._ckpt_dir / f"{name}{_PT}", lambda tmp: torch.save(state, tmp))
-        export_policy(net, self._ckpt_dir / f"{name}.policy.bin")
+        export_policy(net, self._ckpt_dir / f"{name}.policy.bin", spec)
 
     def load_checkpoint(self, name: str, device="cpu") -> CheckpointState:
         return Run.load_checkpoint_file(self._ckpt_dir / f"{name}{_PT}", device)
@@ -111,6 +115,7 @@ class Run:
             network=NetworkConfig(**s["network"]),
             model=s["model"],
             optimizer=s["optimizer"],
+            observation=s.get("observation"),
         )
 
     def save_ratings(self, ratings: Ratings, meta: dict[str, RatingMeta]) -> None:

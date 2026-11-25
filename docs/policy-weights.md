@@ -11,15 +11,17 @@ folder never sees a partial file. Writer: `python/ai_soccer/weights.py::export_p
 Reference reader and forward pass (what Rust must match): `read_policy` / `PolicyFile.logits`
 in the same file.
 
-## Layout (version 1)
+## Layout (version 2)
 
 All integers are unsigned little-endian; all floats are IEEE-754 `f32` little-endian.
 
 | Field         | Type                    | Value / meaning                                     |
 |---------------|-------------------------|-----------------------------------------------------|
 | magic         | 4 bytes                 | ASCII `AISP`                                         |
-| version       | u32                     | `1`                                                 |
+| version       | u32                     | `2`                                                 |
 | obs_len       | u32                     | input size: one stacked Observation                 |
+| spec_len      | u32                     | length of `spec` in bytes                           |
+| spec          | spec_len bytes, UTF-8   | the Observation spec the Policy was trained with    |
 | n_heads       | u32                     | number of Action heads, `2`                          |
 | head_sizes    | u32 × n_heads           | `9, 2` (movement, Kick)                             |
 | n_layers      | u32                     | number of dense layers (hidden layers + output)     |
@@ -37,6 +39,32 @@ Each *layer*:
 | bias       | f32 × out             |                                                            |
 
 The file ends right after the last layer; trailing bytes are an error.
+
+**Version 1** (Checkpoints written before the Observation spec existed) is the same
+without `spec_len` and `spec`. Readers still accept it, with the spec unknown.
+
+### Observation spec
+
+`spec` is soccer-core's canonical TOML text (`observation::ObservationSpec`,
+`soccer_core.observation_spec(config)` from Python). It holds everything that decides
+what the numbers of an Observation mean:
+
+```toml
+layout = 1              # soccer-core's Observation layout version
+player_max_speed = 6.0  # Body Sense velocity is divided by it
+
+[sensors]               # the whole [sensors] section
+rays = 32
+ray_max_range = 30.0
+occlusion = true
+frame_stack = 3
+ray_shape = "line"
+```
+
+The Team size, the Pitch and the rewards are not part of it: they change the game, not
+the encoding. Compare two specs with `ObservationSpec::mismatch`
+(`soccer_core.observation_spec_mismatch` from Python), which names each setting that
+differs; never compare the text yourself.
 
 Activations: `relu` (max(x, 0)), `tanh`, `sigmoid` (1 / (1 + e^-x)),
 `elu` (x if x > 0 else e^x − 1), `identity`. The last layer is always `identity`.
@@ -58,8 +86,10 @@ trained and evaluated) or take the argmax (deterministic play). The Action is in
 Player's mirrored frame, exactly like `soccer_core.BatchEnv.step` expects.
 
 The Observation layout (Rays, Body Sense, frame stack) and its size are defined by
-soccer-core and the run's `config.toml` (`sensors` section). A reader must check that
-`obs_len` equals the Observation length of the config it plays with.
+soccer-core and the Run's `config.toml` (`sensors` section). A reader must check that
+`obs_len` equals the Observation length of the config it plays with, and should report
+any `spec` mismatch: the same length can still mean different things (e.g. line vs
+sector Rays, ADR-0003).
 
 The format carries no normalisation: the Policy consumes raw soccer-core Observations.
 Any future change to the layout bumps `version`.

@@ -100,3 +100,12 @@ def test_warm_start_refuses_a_checkpoint_with_a_different_network(tmp_path):
     wider = TINY.replace("hidden = [32]", "hidden = [48]")
     with pytest.raises(ValueError, match="network"):
         train(load_experiment(wider), tmp_path / "wide", max_iterations=0, init_from=ckpt)
+
+
+def test_warm_start_refuses_a_checkpoint_trained_on_different_observations(tmp_path):
+    train(load_experiment(TINY), tmp_path / "line", max_iterations=2)
+    ckpt = tmp_path / "line" / "checkpoints" / "ckpt_000002.pt"
+    sector = TINY.replace("[network]\n", '[sensors]\nray_shape = "sector"\n[network]\n')
+    assert 'ray_shape = "sector"' in sector
+    with pytest.raises(ValueError, match="ray_shape"):
+        train(load_experiment(sector), tmp_path / "sector", max_iterations=0, init_from=ckpt)

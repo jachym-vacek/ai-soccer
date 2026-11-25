@@ -21,15 +21,34 @@ pub fn make_run(root: &Path, name: &str) -> PathBuf {
     dir
 }
 
-/// Write `checkpoints/<name>.policy.bin`: a Policy for `config` that always
-/// picks `movement` (index, in its mirrored frame) and always Kicks.
+/// Write `checkpoints/<name>.policy.bin`: a version-1 Policy (no Observation
+/// spec) for `config` that always picks `movement` (index, in its mirrored
+/// frame) and always Kicks.
 pub fn write_checkpoint(run: &Path, name: &str, config: &Config, movement: usize) {
+    write_policy(run, name, config, movement, None);
+}
+
+/// Like [`write_checkpoint`], as a version-2 file recording that it was
+/// trained with `config`'s Observation spec.
+pub fn write_checkpoint_with_spec(run: &Path, name: &str, config: &Config, movement: usize) {
+    let spec = soccer_core::observation::ObservationSpec::of(config).to_toml();
+    write_policy(run, name, config, movement, Some(&spec));
+}
+
+fn write_policy(run: &Path, name: &str, config: &Config, movement: usize, spec: Option<&str>) {
     let obs_len = observation_len(config) as u32;
     let mut bias = [0.0f32; 11];
     bias[movement] = 50.0;
     bias[10] = 50.0;
     let mut b = b"AISP".to_vec();
-    for v in [1u32, obs_len, 2, 9, 2, 1, obs_len, 11] {
+    let version = if spec.is_some() { 2u32 } else { 1 };
+    b.extend(version.to_le_bytes());
+    b.extend(obs_len.to_le_bytes());
+    if let Some(spec) = spec {
+        b.extend((spec.len() as u32).to_le_bytes());
+        b.extend(spec.as_bytes());
+    }
+    for v in [2u32, 9, 2, 1, obs_len, 11] {
         b.extend(v.to_le_bytes());
     }
     b.push(8);

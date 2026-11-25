@@ -132,6 +132,12 @@ impl Session {
         self.agents[team.index()].problem()
     }
 
+    /// Why `team`'s Agent may be playing badly although it plays (e.g. its
+    /// Checkpoint was trained with other sensor settings), if it may.
+    pub fn agent_warning(&self, team: Team) -> Option<String> {
+        self.agents[team.index()].warning()
+    }
+
     /// The Match timer ran out.
     pub fn finished(&self) -> bool {
         self.m.is_over()
