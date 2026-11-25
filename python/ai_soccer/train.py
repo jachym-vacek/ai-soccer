@@ -27,7 +27,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
-import soccer_core
 import torch
 from torch import nn
 
@@ -178,9 +177,8 @@ def train(
             logp_buf[step] = logp
             val_buf[step] = v
 
-            before = env.scores()
-            obs_np, rew_np, done_np = env.step(actions)
-            goals += goals_scored(before, env.scores(), env.previous_scores(), done_np)
+            obs_np, rew_np, done_np, goals_np = env.step(actions)
+            goals += int(goals_np.sum())
             rew_buf[step] = torch.from_numpy(rew_np)
             next_obs = torch.tensor(obs_np, device=device)
             next_done = torch.tensor(done_np, dtype=torch.float32, device=device)
@@ -252,7 +250,7 @@ def train(
             writer.add_scalar("charts/shaping_scale", scale, g)
             writer.add_scalar("charts/pool_size", len(pool), g)
             writer.add_scalar("rollout/mean_learner_reward", rew_buf[m].mean().item(), g)
-            writer.add_scalar("rollout/goals_per_match", goals / max(1e-9, N * T / steps_per_match(exp)), g)
+            writer.add_scalar("rollout/goals_per_match", goals / max(1e-9, N * T / env.decision_steps_per_match), g)
             writer.add_scalar("rollout/matches_finished", matches_finished, g)
             writer.add_scalar("losses/value_loss", v_loss.item(), g)
             writer.add_scalar("losses/policy_loss", pg_loss.item(), g)
@@ -334,20 +332,6 @@ def eval_summary(r) -> str:
     n = max(1, r.wins + r.draws + r.losses)
     diff = (r.goals_for - r.goals_against) / n
     return f"W{r.wins}/D{r.draws}/L{r.losses} ({r.goals_for}-{r.goals_against}, {diff:+.2f}/match)"
-
-
-def goals_scored(before, after, ended, done) -> int:
-    """Goals scored in one Decision Step, from Scores `[n, 2]` before and
-    after it. A Match that ended (`done`) has restarted at 0-0, so its Goals
-    are counted against the Score it `ended` with."""
-    final = np.where(done[:, None], ended, after).astype(np.int64)
-    return int((final - before).sum())
-
-
-def steps_per_match(exp: Experiment) -> float:
-    """Decision Steps in one full Match."""
-    rules = exp.sim["rules"]
-    return rules["match_seconds"] * soccer_core.TICKS_PER_SECOND / rules["decision_interval_ticks"]
 
 
 def main() -> None:

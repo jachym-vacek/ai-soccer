@@ -75,27 +75,6 @@ def test_evaluate_checkpoint_plays_the_latest_checkpoint_of_a_run(tmp_path):
     assert name == "ckpt_000002"
 
 
-def test_steps_per_match_counts_decision_steps_in_one_match():
-    from ai_soccer.train import steps_per_match
-
-    exp = load_experiment("[rules]\nmatch_seconds = 30.0\ndecision_interval_ticks = 6\n")
-    assert steps_per_match(exp) == 300  # 30 s x 60 Ticks/s / 6
-
-
-def test_goals_scored_counts_goals_on_a_match_ending_decision_step():
-    import numpy as np
-
-    from ai_soccer.train import goals_scored
-
-    before = np.array([[1, 0], [0, 2]], dtype=np.uint32)
-    # Match 0 goes on (Home scores); Match 1 ends after an Away Goal, so its
-    # Score is back to 0-0 and the final Score is only in `ended`.
-    after = np.array([[2, 0], [0, 0]], dtype=np.uint32)
-    ended = np.array([[9, 9], [0, 3]], dtype=np.uint32)
-    done = np.array([False, True])
-    assert goals_scored(before, after, ended, done) == 2
-
-
 def test_eval_summary_shows_record_goals_and_goal_difference_per_match():
     from ai_soccer.evaluation import EvalResult
     from ai_soccer.train import eval_summary

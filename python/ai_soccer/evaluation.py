@@ -1,4 +1,4 @@
-"""Evaluation Matches: whole Matches between Agents, Goal Rewards only.
+"""Evaluation Matches: whole Matches between Agents, Goals counted by the Env.
 
 Evaluate a Checkpoint of a run against Random and the Scripted Bot:
 
@@ -25,10 +25,6 @@ def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
     `[n, 2]` (Home, Away). Each Agent is queried once per Decision Step."""
     total = sum(n for _, _, n in pairings)
     env = exp.make_env(total, seed=seed)
-    env.set_shaping_scale(0.0)
-    goal = exp.sim["rewards"]["goal"]
-    if goal <= 0:
-        raise ValueError("evaluation needs rewards.goal > 0 to detect Goals")
     ts = env.team_size
     home, away = list(range(ts)), list(range(ts, 2 * ts))
 
@@ -50,9 +46,8 @@ def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
         for agent, m, players in plan:
             sel = np.ix_(m, players)
             actions[sel] = agent.act(env, obs[sel], m, players)
-        obs, rew, done = env.step(actions)
-        scores[:, 0] += rew[:, 0] > 0.5 * goal
-        scores[:, 1] += rew[:, 0] < -0.5 * goal
+        obs, _, done, goals = env.step(actions)
+        scores += goals
         if done.any():
             assert done.all(), "evaluation Matches all have the same length"
             break

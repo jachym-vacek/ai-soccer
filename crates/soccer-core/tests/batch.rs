@@ -8,6 +8,7 @@ struct Buffers {
     obs: Vec<f32>,
     rew: Vec<f32>,
     done: Vec<bool>,
+    goals: Vec<u32>,
     actions: Vec<Action>,
 }
 
@@ -17,6 +18,7 @@ fn buffers(b: &BatchEnv) -> Buffers {
         obs: vec![0.0; n * b.observation_len()],
         rew: vec![0.0; n],
         done: vec![false; b.n_matches()],
+        goals: vec![0; 2 * b.n_matches()],
         actions: vec![Action::IDLE; n],
     }
 }
@@ -34,7 +36,13 @@ fn trajectory(
     (0..steps)
         .map(|_| {
             b.random_actions(&mut buf.actions);
-            b.step(&buf.actions, &mut buf.obs, &mut buf.rew, &mut buf.done);
+            b.step(
+                &buf.actions,
+                &mut buf.obs,
+                &mut buf.rew,
+                &mut buf.done,
+                &mut buf.goals,
+            );
             (buf.obs.clone(), buf.rew.clone(), buf.done.clone())
         })
         .collect()
@@ -78,13 +86,20 @@ fn parallel_batch_matches_stepping_each_match_on_its_own() {
         for a in buf.actions.iter_mut() {
             *a = random_action(&mut rng);
         }
-        batch.step(&buf.actions, &mut buf.obs, &mut buf.rew, &mut buf.done);
+        batch.step(
+            &buf.actions,
+            &mut buf.obs,
+            &mut buf.rew,
+            &mut buf.done,
+            &mut buf.goals,
+        );
         for (i, env) in envs.iter_mut().enumerate() {
             let (mut obs, mut rew) = (vec![0.0; p * ol], vec![0.0; p]);
-            let done = env.step(&buf.actions[i * p..(i + 1) * p], &mut obs, &mut rew);
+            let s = env.step(&buf.actions[i * p..(i + 1) * p], &mut obs, &mut rew);
             assert_eq!(&buf.obs[i * p * ol..(i + 1) * p * ol], &obs[..]);
             assert_eq!(&buf.rew[i * p..(i + 1) * p], &rew[..]);
-            assert_eq!(buf.done[i], done);
+            assert_eq!(buf.done[i], s.done);
+            assert_eq!(&buf.goals[2 * i..2 * i + 2], &s.goals[..]);
         }
     }
 }
@@ -110,17 +125,35 @@ fn index_actions_are_validated() {
     let mut buf = buffers(&b);
     let good = vec![0i64; 2 * 2 * 2];
     assert!(
-        b.step_indices(&good, &mut buf.obs, &mut buf.rew, &mut buf.done)
-            .is_ok()
+        b.step_indices(
+            &good,
+            &mut buf.obs,
+            &mut buf.rew,
+            &mut buf.done,
+            &mut buf.goals
+        )
+        .is_ok()
     );
     let mut bad = good.clone();
     bad[0] = 9;
     assert!(
-        b.step_indices(&bad, &mut buf.obs, &mut buf.rew, &mut buf.done)
-            .is_err()
+        b.step_indices(
+            &bad,
+            &mut buf.obs,
+            &mut buf.rew,
+            &mut buf.done,
+            &mut buf.goals
+        )
+        .is_err()
     );
     assert!(
-        b.step_indices(&good[1..], &mut buf.obs, &mut buf.rew, &mut buf.done)
-            .is_err()
+        b.step_indices(
+            &good[1..],
+            &mut buf.obs,
+            &mut buf.rew,
+            &mut buf.done,
+            &mut buf.goals
+        )
+        .is_err()
     );
 }

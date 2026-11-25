@@ -6,6 +6,7 @@
 //! - observations: `[n_matches, players_per_match, observation_len]` f32
 //! - rewards:      `[n_matches, players_per_match]` f32
 //! - dones:        `[n_matches]` bool
+//! - goals:        `[n_matches, 2]` u32 (Home, Away), scored this Decision Step
 //! - actions:      `[n_matches, players_per_match]` [`Action`], or
 //!   `[n_matches, players_per_match, 2]` i64 (movement index, kick 0/1)
 
@@ -78,6 +79,7 @@ impl BatchEnv {
         obs: &mut [f32],
         rew: &mut [f32],
         done: &mut [bool],
+        goals: &mut [u32],
     ) {
         let (p, per) = (self.players, self.players * self.obs_len);
         let n = self.envs.len();
@@ -85,13 +87,19 @@ impl BatchEnv {
         assert_eq!(obs.len(), n * per);
         assert_eq!(rew.len(), n * p);
         assert_eq!(done.len(), n);
+        assert_eq!(goals.len(), 2 * n);
         self.envs
             .par_iter_mut()
             .zip(actions.par_chunks(p))
             .zip(obs.par_chunks_mut(per))
             .zip(rew.par_chunks_mut(p))
             .zip(done.par_iter_mut())
-            .for_each(|((((e, a), o), r), d)| *d = e.step(a, o, r));
+            .zip(goals.par_chunks_mut(2))
+            .for_each(|(((((e, a), o), r), d), g)| {
+                let s = e.step(a, o, r);
+                *d = s.done;
+                g.copy_from_slice(&s.goals);
+            });
     }
 
     /// Like [`step`](Self::step), with Actions as (movement index, kick 0/1) pairs.
@@ -101,6 +109,7 @@ impl BatchEnv {
         obs: &mut [f32],
         rew: &mut [f32],
         done: &mut [bool],
+        goals: &mut [u32],
     ) -> Result<(), String> {
         if actions.len() != 2 * self.actions.len() {
             return Err(format!(
@@ -123,7 +132,7 @@ impl BatchEnv {
                 }
             }
         }
-        self.step(&decoded, obs, rew, done);
+        self.step(&decoded, obs, rew, done, goals);
         self.actions = decoded;
         Ok(())
     }

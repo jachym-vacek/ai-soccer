@@ -240,6 +240,12 @@ impl Config {
     pub fn match_ticks(&self) -> u32 {
         (self.rules.match_seconds * TICKS_PER_SECOND as f32).round() as u32
     }
+    /// Decision Steps in one full Match. The last one is cut short when the
+    /// decision interval does not divide the Match's Ticks.
+    pub fn decision_steps_per_match(&self) -> u32 {
+        self.match_ticks()
+            .div_ceil(self.rules.decision_interval_ticks)
+    }
     pub fn kick_cooldown_ticks(&self) -> u32 {
         (self.physics.kick_cooldown_seconds * TICKS_PER_SECOND as f32).round() as u32
     }
