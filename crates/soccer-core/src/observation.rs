@@ -39,6 +39,42 @@ pub enum RayKind {
 pub const RAY_KINDS: usize = 6;
 pub const BODY_SENSE_LEN: usize = 4;
 
+impl RayKind {
+    /// Every kind, in the order a Ray's slots hold them.
+    pub const ALL: [RayKind; RAY_KINDS] = [
+        RayKind::Wall,
+        RayKind::Ball,
+        RayKind::Teammate,
+        RayKind::Opponent,
+        RayKind::OwnGoal,
+        RayKind::OpponentGoal,
+    ];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            RayKind::Wall => "wall",
+            RayKind::Ball => "ball",
+            RayKind::Teammate => "teammate",
+            RayKind::Opponent => "opponent",
+            RayKind::OwnGoal => "own_goal",
+            RayKind::OpponentGoal => "opponent_goal",
+        }
+    }
+}
+
+/// What one Ray of a Player's Observation reports, decoded.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RayReading {
+    /// Unit direction in the world frame.
+    pub dir: Vec2,
+    /// Half the angle the Ray covers, in radians: 0 for a line Ray, π / rays
+    /// for a sector Ray.
+    pub half_width: f32,
+    /// Per [`RayKind`] (indexed by `kind as usize`): metres to the nearest
+    /// thing of that kind the Ray sees, or `None` if none within range.
+    pub distance: [Option<f32>; RAY_KINDS],
+}
+
 /// Length of one Observation frame (before frame stacking).
 pub fn frame_len(config: &Config) -> usize {
     config.sensors.rays as usize * RAY_KINDS + BODY_SENSE_LEN
@@ -126,6 +162,29 @@ fn ray_circle(o: Vec2, d: Vec2, c: Vec2, r: f32) -> Option<f32> {
 }
 
 impl Match {
+    /// `player`'s Rays as its current Observation frame reports them.
+    pub fn ray_readings(&self, player: usize) -> Vec<RayReading> {
+        let sn = &self.config.sensors;
+        let mut frame = vec![0.0; frame_len(&self.config)];
+        self.observe(player, &mut frame);
+        let sign = self.players[player].team.attack_sign();
+        let half_width = match sn.ray_shape {
+            RayShape::Line => 0.0,
+            RayShape::Sector => std::f32::consts::PI / sn.rays as f32,
+        };
+        self.ray_dirs
+            .iter()
+            .zip(frame.as_chunks::<RAY_KINDS>().0)
+            .map(|(d, slot)| RayReading {
+                dir: Vec2::new(d.x * sign, d.y),
+                half_width,
+                distance: std::array::from_fn(|k| {
+                    (slot[k] < 1.0).then_some(slot[k] * sn.ray_max_range)
+                }),
+            })
+            .collect()
+    }
+
     /// Write one Observation frame for `player` into `out` (len = `frame_len`).
     pub fn observe(&self, player: usize, out: &mut [f32]) {
         let cfg = &self.config;
