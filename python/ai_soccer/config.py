@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 import soccer_core
 
-SIM_SECTIONS = ("physics", "rules", "sensors", "rewards")
+SIM_SECTIONS = tuple(soccer_core.SIM_SECTIONS)  # owned by soccer-core (ADR-0004)
 ACTIVATIONS = ("relu", "tanh", "sigmoid", "elu", "identity")
 
 

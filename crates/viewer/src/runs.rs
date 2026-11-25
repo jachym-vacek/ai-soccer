@@ -1,5 +1,5 @@
-//! Training runs on disk, as written by `python/ai_soccer/train.py`:
-//! `runs/<name>/config.toml` (frozen experiment config),
+//! Runs on disk, as written by `python/ai_soccer/runs.py` (docs/run-folder.md).
+//! The Viewer reads `runs/<name>/config.toml` (frozen experiment config),
 //! `runs/<name>/checkpoints/ckpt_NNNNNN.policy.bin` and `runs/<name>/ratings.json`.
 
 use soccer_core::Config;

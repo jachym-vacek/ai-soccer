@@ -112,6 +112,11 @@ pub struct RewardsConfig {
     pub kick: f32,
 }
 
+/// The top-level sections of a [`Config`] in TOML: the simulation's part of
+/// an experiment config. The Python side reads this list rather than keeping
+/// its own (ADR-0004).
+pub const SIM_SECTIONS: [&str; 4] = ["physics", "rules", "sensors", "rewards"];
+
 /// Most Players a Team can have (a Match holds at most 64 Players).
 pub const MAX_TEAM_SIZE: u32 = 32;
 
@@ -234,14 +239,12 @@ impl Config {
         Ok(config)
     }
 
-    /// Parse a whole experiment config (such as a run's frozen `config.toml`),
-    /// keeping only the simulation sections; the training-only sections
-    /// (`network`, `training`, `selfplay`) belong to the Python side.
+    /// Parse a whole experiment config (such as a Run's frozen `config.toml`),
+    /// keeping only the [`SIM_SECTIONS`]; every other section (training
+    /// settings and whatever else the Python side adds) is not ours to read.
     pub fn from_experiment_toml_str(s: &str) -> Result<Config, String> {
         let mut table: toml::Table = toml::from_str(s).map_err(|e| e.to_string())?;
-        for section in ["network", "training", "selfplay"] {
-            table.remove(section);
-        }
+        table.retain(|section, _| SIM_SECTIONS.contains(&section));
         Config::from_toml_str(&toml::to_string(&table).map_err(|e| e.to_string())?)
     }
 
