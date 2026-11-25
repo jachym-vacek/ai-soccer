@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from ai_soccer.config import SelfPlayConfig
-from ai_soccer.selfplay import LATEST, SCRIPTED_BOT, Matchmaker, Ratings, shaping_scale
+from ai_soccer.selfplay import LATEST, SCRIPTED_BOT, Matchmaker, OpponentPool, Ratings, shaping_scale
 
 
 def test_elo_worked_example():
@@ -54,3 +54,61 @@ def test_matchmaking_follows_configured_ratios():
     assert np.mean(draws == SCRIPTED_BOT) == pytest.approx(0.05, abs=0.01)
     assert np.mean(np.isin(draws, [3, 7])) == pytest.approx(0.2, abs=0.02)
     assert np.mean(draws == 3) == pytest.approx(0.1, abs=0.02)
+
+
+def pool_for(cfg, n=10):
+    loads = []
+
+    def load(state):
+        loads.append(state["id"])
+        return f"policy {state['id']}"
+
+    pool = OpponentPool(cfg, np.random.default_rng(0), n, learner="LEARNER", load=load)
+    return pool, loads
+
+
+def test_an_empty_pool_draws_only_the_learner_and_the_scripted_bot():
+    pool, _ = pool_for(SelfPlayConfig(latest_ratio=0.5, past_ratio=0.5, scripted_bot_ratio=0.5))
+    _, agents = pool.draw(np.arange(10))
+    assert {a if a == "LEARNER" else type(a).__name__ for a in agents} == {"LEARNER", "ScriptedBotAgent"}
+
+
+def test_draws_seat_the_learner_and_bot_before_pool_policies_in_index_order():
+    pool, _ = pool_for(SelfPlayConfig(latest_ratio=0.2, past_ratio=1.0, scripted_bot_ratio=0.2, past_opponents_active=3))
+    for i in range(3):
+        pool.add(f"ckpt_{i}", {"id": i})
+    pool.refresh()
+    matches, agents = pool.draw(np.arange(10))
+    assert sorted(matches.tolist()) == list(range(10))
+    pool_ids = [int(a.split()[1]) for a in agents if isinstance(a, str) and a.startswith("policy")]
+    assert pool_ids == sorted(pool_ids) and pool_ids
+    first_pool = next(i for i, a in enumerate(agents) if isinstance(a, str) and a.startswith("policy"))
+    assert all(not (isinstance(a, str) and a.startswith("policy")) for a in agents[:first_pool])
+
+
+def test_pool_policies_are_loaded_once_and_only_after_the_pool_grows():
+    cfg = SelfPlayConfig(latest_ratio=0.0, past_ratio=1.0, scripted_bot_ratio=0.0, past_opponents_active=2)
+    pool, loads = pool_for(cfg)
+    pool.add("ckpt_0", {"id": 0})
+    pool.add("ckpt_1", {"id": 1})
+    pool.add("ckpt_2", {"id": 2})
+    pool.refresh()
+    active = list(pool.active)
+    assert len(active) == 2 and sorted(loads) == active
+    pool.draw(np.arange(10))
+    pool.refresh()  # the pool didn't grow: same active set, nothing reloaded
+    assert pool.active == active and sorted(loads) == active
+    _, a = pool.draw(np.arange(10))
+    _, b = pool.draw(np.arange(10))
+    assert {x for x in a} <= {f"policy {i}" for i in active}
+    assert len(pool) == 3 and pool.names == ["ckpt_0", "ckpt_1", "ckpt_2"]
+
+
+def test_eval_opponents_are_random_the_bot_the_recent_checkpoints_and_one_older():
+    pool, _ = pool_for(SelfPlayConfig(eval_recent=2))
+    assert set(pool.eval_opponents()) == {"random", "scripted_bot"}
+    for i in range(5):
+        pool.add(f"ckpt_{i}", {"id": i})
+    names = list(pool.eval_opponents())
+    assert names[:4] == ["random", "scripted_bot", "ckpt_3", "ckpt_4"]
+    assert len(names) == 5 and names[4] in {"ckpt_0", "ckpt_1", "ckpt_2"}
