@@ -93,3 +93,11 @@ def test_goals_scored_counts_goals_on_a_match_ending_decision_step():
     ended = np.array([[9, 9], [0, 3]], dtype=np.uint32)
     done = np.array([False, True])
     assert goals_scored(before, after, ended, done) == 2
+
+
+def test_eval_summary_shows_record_goals_and_goal_difference_per_match():
+    from ai_soccer.evaluation import EvalResult
+    from ai_soccer.train import eval_summary
+
+    r = EvalResult(wins=3, draws=1, losses=0, goals_for=9, goals_against=1)
+    assert eval_summary(r) == "W3/D1/L0 (9-1, +2.00/match)"
