@@ -76,9 +76,20 @@ impl TickEvents {
     }
 }
 
+/// What [`Match::set_config`] did to the running Match.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConfigChange {
+    /// The Match goes on from its current State under the new config.
+    Continued,
+    /// The Team size changed, so a new Match started at Kickoff.
+    Restarted,
+}
+
 #[derive(Clone, Debug)]
 pub struct Match {
-    pub config: Config,
+    /// Read with [`Match::config`]; change with [`Match::set_config`], which
+    /// keeps what is derived from it (e.g. Ray directions) in step.
+    pub(crate) config: Config,
     pub ball: Body,
     /// Home Players first, then Away Players, `team_size` each.
     pub players: Vec<Player>,
@@ -127,6 +138,29 @@ impl Match {
         };
         m.kickoff();
         m
+    }
+
+    pub fn config(&self) -> &Config {
+        &self.config
+    }
+
+    /// Run with `config` from now on. A Match keeps its State, stalemate
+    /// timer and Kickoff-jitter stream; settings that only matter at a
+    /// Kickoff (e.g. its formation) apply from the next one. A new Team size
+    /// restarts the Match, continuing the jitter stream. An invalid `config`
+    /// is rejected and the Match left as it was.
+    pub fn set_config(&mut self, config: Config) -> Result<ConfigChange, String> {
+        config.validate()?;
+        if config.rules.team_size != self.config.rules.team_size {
+            self.config = config;
+            self.restart();
+            return Ok(ConfigChange::Restarted);
+        }
+        if config.sensors.rays != self.config.sensors.rays {
+            self.ray_dirs = crate::observation::ray_directions(config.sensors.rays);
+        }
+        self.config = config;
+        Ok(ConfigChange::Continued)
     }
 
     /// Start a new Match at Kickoff with the same config, continuing this

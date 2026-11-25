@@ -112,15 +112,45 @@ pub struct RewardsConfig {
     pub kick: f32,
 }
 
+/// Most Players a Team can have (a Match holds at most 64 Players).
+pub const MAX_TEAM_SIZE: u32 = 32;
+
+/// The settings that a Team size's preset chooses: the Pitch grows, and the
+/// Kickoff formation widens, with the number of Players.
+struct TeamSizeLayout {
+    pitch_width: f32,
+    pitch_height: f32,
+    goal_width: f32,
+    kickoff_distance: f32,
+    kickoff_spread_degrees: f32,
+}
+
+fn layout(team_size: u32) -> TeamSizeLayout {
+    let (pitch_width, pitch_height, goal_width, kickoff_distance, kickoff_spread_degrees) =
+        match team_size {
+            0 | 1 => (24.0, 16.0, 5.0, 4.0, 90.0),
+            2 => (32.0, 20.0, 6.0, 5.0, 90.0),
+            _ => (40.0, 26.0, 7.0, 6.0, 120.0),
+        };
+    TeamSizeLayout {
+        pitch_width,
+        pitch_height,
+        goal_width,
+        kickoff_distance,
+        kickoff_spread_degrees,
+    }
+}
+
 impl Config {
     /// Defaults for a Team size: the Pitch grows with the number of Players.
     pub fn preset(team_size: u32) -> Config {
-        let (pitch_width, pitch_height, goal_width, kickoff_distance, kickoff_spread_degrees) =
-            match team_size {
-                0 | 1 => (24.0, 16.0, 5.0, 4.0, 90.0),
-                2 => (32.0, 20.0, 6.0, 5.0, 90.0),
-                _ => (40.0, 26.0, 7.0, 6.0, 120.0),
-            };
+        let TeamSizeLayout {
+            pitch_width,
+            pitch_height,
+            goal_width,
+            kickoff_distance,
+            kickoff_spread_degrees,
+        } = layout(team_size);
         Config {
             physics: PhysicsConfig {
                 pitch_width,
@@ -169,6 +199,20 @@ impl Config {
         }
     }
 
+    /// This config at another Team size: the preset Pitch and Kickoff
+    /// formation for `team_size`, every other setting unchanged.
+    pub fn with_team_size(&self, team_size: u32) -> Config {
+        let l = layout(team_size);
+        let mut c = self.clone();
+        c.rules.team_size = team_size;
+        c.physics.pitch_width = l.pitch_width;
+        c.physics.pitch_height = l.pitch_height;
+        c.physics.goal_width = l.goal_width;
+        c.rules.kickoff_distance = l.kickoff_distance;
+        c.rules.kickoff_spread_degrees = l.kickoff_spread_degrees;
+        c
+    }
+
     /// Parse a TOML experiment config, overriding the preset for its
     /// `rules.team_size` (default 1).
     pub fn from_toml_str(s: &str) -> Result<Config, String> {
@@ -179,11 +223,9 @@ impl Config {
             .map(|v| v.as_integer().ok_or("rules.team_size must be an integer"))
             .transpose()?
             .unwrap_or(1);
-        if team_size < 1 {
-            return Err("rules.team_size must be >= 1".into());
-        }
         let mut merged =
-            toml::Table::try_from(Config::preset(team_size as u32)).map_err(|e| e.to_string())?;
+            toml::Table::try_from(Config::preset(team_size.clamp(0, u32::MAX as i64) as u32))
+                .map_err(|e| e.to_string())?;
         merge(&mut merged, user);
         let config: Config = merged
             .try_into()
@@ -212,7 +254,13 @@ impl Config {
         toml::to_string(self).expect("config serialises")
     }
 
-    fn validate(&self) -> Result<(), String> {
+    /// Whether a Match can run with this config.
+    pub fn validate(&self) -> Result<(), String> {
+        if !(1..=MAX_TEAM_SIZE).contains(&self.rules.team_size) {
+            return Err(format!(
+                "rules.team_size must be within 1..={MAX_TEAM_SIZE}"
+            ));
+        }
         if self.rules.decision_interval_ticks == 0 {
             return Err("rules.decision_interval_ticks must be >= 1".into());
         }

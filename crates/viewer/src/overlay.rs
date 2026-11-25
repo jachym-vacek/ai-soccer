@@ -34,8 +34,8 @@ pub struct RayView {
 
 /// The Rays of `player` as its Observation reports them.
 pub fn ray_overlay(m: &Match, player: usize) -> Vec<RayView> {
-    let sn = &m.config.sensors;
-    let mut frame = vec![0.0; frame_len(&m.config)];
+    let sn = &m.config().sensors;
+    let mut frame = vec![0.0; frame_len(m.config())];
     m.observe(player, &mut frame);
     let s = m.players[player].team.attack_sign();
     let half_width = match sn.ray_shape {

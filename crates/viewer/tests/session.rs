@@ -35,10 +35,10 @@ fn scripted_bot_vs_random_plays_a_full_match_with_goals_then_stops() {
         goals = s.state().score.iter().sum::<u32>();
     }
     assert!(goals > 0, "the Scripted Bot should score against Random");
-    assert_eq!(s.state().ticks, s.state().config.match_ticks());
+    assert_eq!(s.state().ticks, s.state().config().match_ticks());
     assert_eq!(s.clock_seconds(), 0.0);
     s.advance(1.0);
-    assert_eq!(s.state().ticks, s.state().config.match_ticks());
+    assert_eq!(s.state().ticks, s.state().config().match_ticks());
 
     s.new_match();
     assert!(!s.finished());
@@ -79,7 +79,7 @@ fn agents_decide_only_on_decision_steps() {
     };
     s.step_tick();
     assert_eq!(s.actions()[0].movement, soccer_core::Movement::Stand);
-    for _ in 0..s.state().config.rules.decision_interval_ticks {
+    for _ in 0..s.state().config().rules.decision_interval_ticks {
         s.step_tick();
     }
     assert_eq!(s.actions()[0].movement, soccer_core::Movement::E);

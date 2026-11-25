@@ -18,7 +18,7 @@ pub(crate) struct View {
 
 impl View {
     pub(crate) fn fit(m: &Match) -> View {
-        let ph = &m.config.physics;
+        let ph = &m.config().physics;
         let left = PANEL_WIDTH + 20.0;
         let (w, h) = (screen_width() - left - 20.0, screen_height() - 100.0);
         let scale = (w / (ph.pitch_width + 2.0 * GOAL_DEPTH))
@@ -61,7 +61,7 @@ fn ray_color(k: RayKind) -> Color {
 
 pub(crate) fn draw_match(v: &View, s: &Session, ui_state: &Ui) {
     let m = s.state();
-    let ph = &m.config.physics;
+    let ph = &m.config().physics;
     let (hw, hh, gh) = (
         ph.pitch_width / 2.0,
         ph.pitch_height / 2.0,
@@ -94,7 +94,7 @@ pub(crate) fn draw_match(v: &View, s: &Session, ui_state: &Ui) {
     draw_circle_lines(
         c.x,
         c.y,
-        v.len(m.config.rules.kickoff_distance.min(hh)),
+        v.len(m.config().rules.kickoff_distance.min(hh)),
         2.0,
         line,
     );

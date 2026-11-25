@@ -139,7 +139,7 @@ fn a_checkpoint_stands_still_and_reports_when_the_sensors_no_longer_match() {
         .unwrap();
     let mut c = s.config().clone();
     c.sensors.rays = 12;
-    s.apply_config(c);
+    s.apply_config(c).unwrap();
     run_ticks(&mut s, 20);
     assert_eq!(s.actions()[0], soccer_core::Action::IDLE);
     assert!(s.agent_problem(Team::Home).is_some());
@@ -152,11 +152,11 @@ fn a_checkpoint_stands_still_and_reports_when_the_sensors_no_longer_match() {
 #[test]
 fn loading_a_runs_config_makes_it_the_one_sliders_reset_to() {
     let mut s = Session::new(soccer_core::Config::preset(1), 0);
-    s.load_config(run_config());
+    s.load_config(run_config()).unwrap();
     assert_eq!(s.config(), &run_config());
     let mut c = s.config().clone();
     c.physics.kick_impulse = 9.0;
-    s.apply_config(c);
+    s.apply_config(c).unwrap();
     s.reset_config();
     assert_eq!(s.config(), &run_config());
 }
