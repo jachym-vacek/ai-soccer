@@ -161,7 +161,9 @@ fn match_end_sets_done_and_starts_a_new_match_at_kickoff() {
     let mut env = Env::new(&cfg);
     let mut o = out(&cfg);
     for i in 0..15 {
-        let done = env.step(&[act(Movement::E, false); 2], &mut o.obs, &mut o.rew);
+        let done = env
+            .step(&[act(Movement::E, false); 2], &mut o.obs, &mut o.rew)
+            .done;
         assert_eq!(done, i == 14, "step {i}");
     }
     assert_eq!(env.state().ticks, 0);
@@ -172,18 +174,91 @@ fn match_end_sets_done_and_starts_a_new_match_at_kickoff() {
     assert_eq!(o.obs, fresh.obs);
 }
 
-#[test]
-fn the_score_a_match_ended_with_stays_readable_after_the_restart() {
+/// A 1v1 Match whose Decision Steps last 10 s, long enough for several Goals.
+fn long_steps() -> Config {
     let mut cfg = config(1);
-    cfg.rules.match_seconds = 1.0; // 15 Decision Steps
+    cfg.rules.match_seconds = 120.0;
+    cfg.rules.decision_interval_ticks = 600;
+    cfg
+}
+
+#[test]
+fn a_step_reports_the_goals_each_team_scored_during_it() {
+    let cfg = no_shaping(config(2));
     let mut env = Env::new(&cfg);
     let mut o = out(&cfg);
-    assert_eq!(env.previous_score(), [0, 0]);
-    for _ in 0..14 {
-        env.step(&[Action::IDLE; 2], &mut o.obs, &mut o.rew);
-    }
-    env.state_mut().score = [2, 1];
-    assert!(env.step(&[Action::IDLE; 2], &mut o.obs, &mut o.rew));
+    let quiet = env.step(&[Action::IDLE; 4], &mut o.obs, &mut o.rew);
+    assert_eq!(quiet.goals, [0, 0]);
+    let hw = cfg.physics.pitch_width / 2.0;
+    let m = env.state_mut();
+    m.ball.pos = Vec2::new(hw - 0.5, 0.0);
+    m.ball.vel = Vec2::new(15.0, 0.0);
+    let scored = env.step(&[Action::IDLE; 4], &mut o.obs, &mut o.rew);
+    assert_eq!(scored.goals, [1, 0]);
+    assert!(!scored.done);
+}
+
+#[test]
+fn a_team_scoring_twice_in_one_decision_step_counts_both_goals() {
+    let cfg = long_steps();
+    let mut env = Env::new(&cfg);
+    let mut o = out(&cfg);
+    // Home dribbles at the Away Goal; Away steps out of the way.
+    let s = env.step(
+        &[act(Movement::E, true), act(Movement::N, false)],
+        &mut o.obs,
+        &mut o.rew,
+    );
+    assert!(s.goals[0] >= 2, "{:?}", s.goals);
+    assert_eq!(s.goals, env.state().score);
+}
+
+#[test]
+fn both_teams_scoring_in_one_decision_step_counts_each_teams_goals() {
+    let cfg = long_steps();
+    let mut env = Env::new(&cfg);
+    let mut o = out(&cfg);
+    let hw = cfg.physics.pitch_width / 2.0;
+    let m = env.state_mut();
+    m.ball.pos = Vec2::new(hw - 0.5, 0.0);
+    m.ball.vel = Vec2::new(15.0, 0.0);
+    // Home scores on the first Tick, then Away dribbles at the Home Goal.
+    let s = env.step(
+        &[act(Movement::N, false), act(Movement::E, true)],
+        &mut o.obs,
+        &mut o.rew,
+    );
+    assert_eq!(s.goals[0], 1);
+    assert!(s.goals[1] >= 1, "{:?}", s.goals);
+    assert_eq!(s.goals, env.state().score);
+}
+
+#[test]
+fn goals_on_the_match_ending_decision_step_are_reported_after_the_restart() {
+    let mut cfg = long_steps();
+    cfg.rules.match_seconds = 10.0; // one Decision Step
+    let mut env = Env::new(&cfg);
+    let mut o = out(&cfg);
+    let s = env.step(
+        &[act(Movement::E, true), act(Movement::N, false)],
+        &mut o.obs,
+        &mut o.rew,
+    );
+    assert!(s.done);
     assert_eq!(env.state().score, [0, 0], "the new Match starts at 0-0");
-    assert_eq!(env.previous_score(), [2, 1]);
+    assert!(s.goals[0] >= 1, "{:?}", s.goals);
+}
+
+#[test]
+fn a_match_lasts_decision_steps_per_match_even_when_the_interval_does_not_divide_it() {
+    let mut cfg = config(1);
+    cfg.rules.match_seconds = 1.0; // 60 Ticks
+    cfg.rules.decision_interval_ticks = 7; // the last Decision Step is cut short
+    assert_eq!(cfg.decision_steps_per_match(), 9);
+    let mut env = Env::new(&cfg);
+    let mut o = out(&cfg);
+    let steps = (1..)
+        .find(|_| env.step(&[Action::IDLE; 2], &mut o.obs, &mut o.rew).done)
+        .unwrap();
+    assert_eq!(steps, cfg.decision_steps_per_match());
 }

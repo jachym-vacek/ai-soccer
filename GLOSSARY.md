@@ -32,6 +32,9 @@ The reset state at the start of a Match and after every Goal: Ball at centre and
 One game between two Teams, from the first Kickoff until time runs out.
 _Avoid_: Game, round
 
+**Score**:
+The number of Goals each Team has scored in the current Match, as (Home, Away).
+
 **Stalemate Reset**:
 A return to Kickoff triggered when the Ball has barely moved for a configured duration.
 

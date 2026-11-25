@@ -42,3 +42,11 @@ def test_policy_agent_plays_valid_actions():
     a = agent.act(env, obs[:, [1]], np.arange(4), [1])
     assert a.shape == (4, 1, 2) and a.dtype == np.int64
     assert (a[..., 0] < 9).all() and (a[..., 1] < 2).all()
+
+
+def test_play_matches_counts_goals_whatever_the_reward_weights():
+    plain = play_matches(short_matches(), [(ScriptedBotAgent(), RandomAgent(), 8)], seed=0)[0]
+    no_goal_reward = load_experiment("[rules]\nmatch_seconds = 20.0\n[rewards]\ngoal = 0.0\nball_proximity = 1.0\n")
+    odd = play_matches(no_goal_reward, [(ScriptedBotAgent(), RandomAgent(), 8)], seed=0)[0]
+    assert plain.sum() > 0
+    assert np.array_equal(plain, odd)

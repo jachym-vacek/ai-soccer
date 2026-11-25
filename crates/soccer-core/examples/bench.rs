@@ -22,18 +22,19 @@ fn main() {
     let mut obs = vec![0.0; n * p * b.observation_len()];
     let mut rew = vec![0.0; n * p];
     let mut done = vec![false; n];
+    let mut goals = vec![0; 2 * n];
     let mut actions = vec![Action::IDLE; n * p];
     b.reset(&mut obs);
     // Warm up.
     for _ in 0..20 {
         b.random_actions(&mut actions);
-        b.step(&actions, &mut obs, &mut rew, &mut done);
+        b.step(&actions, &mut obs, &mut rew, &mut done, &mut goals);
     }
     let start = Instant::now();
     let mut steps = 0u64;
     while start.elapsed() < Duration::from_secs_f64(secs) {
         b.random_actions(&mut actions);
-        b.step(&actions, &mut obs, &mut rew, &mut done);
+        b.step(&actions, &mut obs, &mut rew, &mut done, &mut goals);
         steps += 1;
     }
     let el = start.elapsed().as_secs_f64();

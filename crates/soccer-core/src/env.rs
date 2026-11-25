@@ -8,6 +8,16 @@ use crate::observation::{fill_stack, frame_len, observation_len};
 use crate::sim::Match;
 use crate::{Action, Config};
 
+/// What one [`Env::step`] reports besides Observations and rewards.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StepOutcome {
+    /// The Match ended; a new one has already started at Kickoff.
+    pub done: bool,
+    /// Goals scored during this Decision Step, [Home, Away], including
+    /// those of a Match that ended on it.
+    pub goals: [u32; 2],
+}
+
 #[derive(Clone, Debug)]
 pub struct Env {
     m: Match,
@@ -21,8 +31,6 @@ pub struct Env {
     world_actions: Vec<Action>,
     /// Per Player, its distance to the Ball before the current Tick.
     dist_before: Vec<f32>,
-    /// Score of the Match the last reset replaced.
-    previous_score: [u32; 2],
 }
 
 impl Env {
@@ -40,7 +48,6 @@ impl Env {
             shaping_scale: 1.0,
             world_actions: vec![Action::IDLE; p],
             dist_before: vec![0.0; p],
-            previous_score: [0, 0],
             m,
         };
         env.fill_frames();
@@ -64,26 +71,18 @@ impl Env {
         self.shaping_scale = scale;
     }
 
-    /// Score [Home, Away] of the Match the last reset replaced, e.g. the
-    /// final Score of the Match that just ended in [`Env::step`]. [0, 0]
-    /// before any reset.
-    pub fn previous_score(&self) -> [u32; 2] {
-        self.previous_score
-    }
-
     /// Start a new Match at Kickoff and write its first stacked Observations.
     pub fn reset(&mut self, obs: &mut [f32]) {
-        self.previous_score = self.m.score;
         self.m.restart();
         self.fill_frames();
         self.write_obs(obs);
     }
 
     /// Apply `actions` (one per Player, mirrored frame) for one Decision Step.
-    /// Writes stacked Observations and per-Player rewards; returns `true` when
-    /// the Match ended, in which case a new Match has already started and
-    /// `obs` holds its first Observations.
-    pub fn step(&mut self, actions: &[Action], obs: &mut [f32], rew: &mut [f32]) -> bool {
+    /// Writes stacked Observations and per-Player rewards, and reports the
+    /// Goals scored. When the Match ended, a new Match has already started
+    /// and `obs` holds its first Observations.
+    pub fn step(&mut self, actions: &[Action], obs: &mut [f32], rew: &mut [f32]) -> StepOutcome {
         let n = self.m.players.len();
         assert_eq!(actions.len(), n);
         assert_eq!(rew.len(), n);
@@ -104,7 +103,7 @@ impl Env {
         let w_kick = rw.kick * self.shaping_scale;
         let w_goal = rw.goal;
 
-        let mut done = false;
+        let mut out = StepOutcome::default();
         for _ in 0..self.m.config.rules.decision_interval_ticks {
             let ball_before = self.m.ball.pos;
             for (d, p) in self.dist_before.iter_mut().zip(&self.m.players) {
@@ -124,18 +123,21 @@ impl Env {
                     *r += w_prog * (self.m.ball.pos.x - ball_before.x) * p.team.attack_sign();
                 }
             }
+            if let Some(team) = ev.goal {
+                out.goals[team.index()] += 1;
+            }
             if ev.match_over {
-                done = true;
+                out.done = true;
                 break;
             }
         }
-        if done {
+        if out.done {
             self.reset(obs);
         } else {
             self.push_frame();
             self.write_obs(obs);
         }
-        done
+        out
     }
 
     fn stack(&self) -> (usize, usize) {

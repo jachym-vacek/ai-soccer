@@ -17,6 +17,7 @@ struct BatchEnv {
     obs: Py<PyArray3<f32>>,
     rew: Py<PyArray2<f32>>,
     done: Py<PyArray1<bool>>,
+    goals: Py<PyArray2<u32>>,
     scratch: Vec<Action>,
 }
 
@@ -24,6 +25,7 @@ type StepOut<'py> = (
     Bound<'py, PyArray3<f32>>,
     Bound<'py, PyArray2<f32>>,
     Bound<'py, PyArray1<bool>>,
+    Bound<'py, PyArray2<u32>>,
 );
 
 #[pymethods]
@@ -59,6 +61,7 @@ impl BatchEnv {
             obs: PyArray3::zeros(py, [n_matches, p, ol], false).unbind(),
             rew: PyArray2::zeros(py, [n_matches, p], false).unbind(),
             done: PyArray1::from_vec(py, vec![false; n_matches]).unbind(),
+            goals: PyArray2::zeros(py, [n_matches, 2], false).unbind(),
             scratch: vec![Action::IDLE; n_matches * p],
             inner,
             config,
@@ -87,6 +90,11 @@ impl BatchEnv {
     fn frame_len(&self) -> usize {
         frame_len(&self.config)
     }
+    /// Decision Steps in one full Match (the last may be cut short).
+    #[getter]
+    fn decision_steps_per_match(&self) -> u32 {
+        self.config.decision_steps_per_match()
+    }
     /// The fully resolved config as TOML.
     #[getter]
     fn config_toml(&self) -> String {
@@ -109,7 +117,9 @@ impl BatchEnv {
 
     /// Step one Decision Step. `actions`: int64 `[n, players, 2]` of
     /// (movement 0..9, kick 0/1) in each Player's mirrored frame.
-    /// Returns (observations, rewards `[n, players]`, dones `[n]`).
+    /// Returns (observations, rewards `[n, players]`, dones `[n]`, goals
+    /// uint32 `[n, 2]`): the Goals (Home, Away) scored during this Decision
+    /// Step, including those of a Match that ended on it.
     fn step<'py>(
         &mut self,
         py: Python<'py>,
@@ -118,24 +128,31 @@ impl BatchEnv {
         let a = actions
             .as_slice()
             .map_err(|_| PyValueError::new_err("actions must be C-contiguous"))?;
-        let (obs, rew, done) = (
+        let (obs, rew, done, goals) = (
             self.obs.bind(py).clone(),
             self.rew.bind(py).clone(),
             self.done.bind(py).clone(),
+            self.goals.bind(py).clone(),
         );
         {
-            let (mut ow, mut rw, mut dw) = (obs.readwrite(), rew.readwrite(), done.readwrite());
+            let (mut ow, mut rw, mut dw, mut gw) = (
+                obs.readwrite(),
+                rew.readwrite(),
+                done.readwrite(),
+                goals.readwrite(),
+            );
             let err = |e: numpy::AsSliceError| PyRuntimeError::new_err(e.to_string());
-            let (o, r, d) = (
+            let (o, r, d, g) = (
                 ow.as_slice_mut().map_err(err)?,
                 rw.as_slice_mut().map_err(err)?,
                 dw.as_slice_mut().map_err(err)?,
+                gw.as_slice_mut().map_err(err)?,
             );
             let inner = &mut self.inner;
-            py.detach(|| inner.step_indices(a, o, r, d))
+            py.detach(|| inner.step_indices(a, o, r, d, g))
                 .map_err(PyValueError::new_err)?;
         }
-        Ok((obs, rew, done))
+        Ok((obs, rew, done, goals))
     }
 
     /// Random Agent Actions for every Player, int64 `[n, players, 2]`.
@@ -168,21 +185,6 @@ impl BatchEnv {
             .envs()
             .iter()
             .flat_map(|e| e.state().score)
-            .collect();
-        PyArray1::from_vec(py, flat)
-            .reshape([self.inner.n_matches(), 2])
-            .expect("shape matches")
-    }
-
-    /// Score each Match's previous Match ended with, uint32 `[n, 2]`: after
-    /// a step with `done`, the final Score of the Match that just ended
-    /// (`scores()` already shows the new Match). Zeros before any Match ends.
-    fn previous_scores<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray2<u32>> {
-        let flat: Vec<u32> = self
-            .inner
-            .envs()
-            .iter()
-            .flat_map(|e| e.previous_score())
             .collect();
         PyArray1::from_vec(py, flat)
             .reshape([self.inner.n_matches(), 2])
