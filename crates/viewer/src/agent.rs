@@ -12,7 +12,6 @@ use std::path::PathBuf;
 pub enum AgentChoice {
     ScriptedBot,
     Random,
-    Human,
     /// A fixed Checkpoint `name` (e.g. `ckpt_000100`) of the run in `run`.
     Checkpoint {
         run: PathBuf,
@@ -25,20 +24,18 @@ pub enum AgentChoice {
 }
 
 impl AgentChoice {
-    /// The non-learning Agents that are always available.
+    /// The non-learning Agents that are always available to play a whole
+    /// Team. The Human is picked separately: it takes over one Player of a
+    /// Team whose other Players keep that Team's Agent (see
+    /// `Session::set_human`).
     pub fn builtins() -> Vec<AgentChoice> {
-        vec![
-            AgentChoice::ScriptedBot,
-            AgentChoice::Random,
-            AgentChoice::Human,
-        ]
+        vec![AgentChoice::ScriptedBot, AgentChoice::Random]
     }
 
     pub fn label(&self) -> String {
         match self {
             AgentChoice::ScriptedBot => "Scripted Bot".into(),
             AgentChoice::Random => "Random".into(),
-            AgentChoice::Human => "Human".into(),
             AgentChoice::Checkpoint { name, .. } => name.clone(),
             AgentChoice::FollowLatest { run } => {
                 let run = run.file_name().unwrap_or_default().to_string_lossy();
@@ -50,9 +47,8 @@ impl AgentChoice {
 
 /// A running Agent: decides an Action for one Player on a Decision Step.
 pub(crate) trait Agent {
-    /// The Action for `player`, in the world frame. `human` is the Action
-    /// currently requested by the Human's keyboard/gamepad (world frame).
-    fn act(&mut self, m: &Match, player: usize, human: Action) -> Action;
+    /// The Action for `player`, in the world frame.
+    fn act(&mut self, m: &Match, player: usize) -> Action;
 
     /// Look for a newer Checkpoint (follow-latest only).
     fn refresh(&mut self) {}
@@ -75,31 +71,15 @@ fn to_world(m: &Match, player: usize, a: Action) -> Action {
 
 struct ScriptedBot;
 impl Agent for ScriptedBot {
-    fn act(&mut self, m: &Match, player: usize, _: Action) -> Action {
+    fn act(&mut self, m: &Match, player: usize) -> Action {
         to_world(m, player, scripted_bot_action(m, player))
     }
 }
 
 struct RandomAgent(Rng);
 impl Agent for RandomAgent {
-    fn act(&mut self, m: &Match, player: usize, _: Action) -> Action {
+    fn act(&mut self, m: &Match, player: usize) -> Action {
         to_world(m, player, random_action(&mut self.0))
-    }
-}
-
-/// The Human controls the Team's first Player; teammates use the Scripted Bot.
-struct Human;
-impl Agent for Human {
-    fn act(&mut self, m: &Match, player: usize, human: Action) -> Action {
-        let first = m
-            .players
-            .iter()
-            .position(|p| p.team == m.players[player].team);
-        if first == Some(player) {
-            human
-        } else {
-            ScriptedBot.act(m, player, human)
-        }
     }
 }
 
@@ -147,7 +127,7 @@ impl CheckpointAgent {
 }
 
 impl Agent for CheckpointAgent {
-    fn act(&mut self, m: &Match, player: usize, _: Action) -> Action {
+    fn act(&mut self, m: &Match, player: usize) -> Action {
         let obs = self.observation(m, player).to_vec();
         let Some((_, policy)) = &self.loaded else {
             return Action::IDLE;
@@ -202,7 +182,6 @@ pub(crate) fn build(choice: &AgentChoice, seed: u64) -> Result<Box<dyn Agent>, S
     Ok(match choice {
         AgentChoice::ScriptedBot => Box::new(ScriptedBot),
         AgentChoice::Random => Box::new(RandomAgent(Rng::new(seed))),
-        AgentChoice::Human => Box::new(Human),
         AgentChoice::Checkpoint { run, name } => {
             let path = run.join("checkpoints").join(format!("{name}.policy.bin"));
             let policy = Policy::load(path)?;

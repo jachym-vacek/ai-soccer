@@ -199,6 +199,7 @@ fn controls(ctx: &egui::Context, s: &mut Session, ui_state: &mut Ui) {
                 for team in [Team::Home, Team::Away] {
                     agent_picker(ui, s, ui_state, team);
                 }
+                human_picker(ui, s);
                 if let Some(e) = &ui_state.error {
                     ui.colored_label(egui::Color32::LIGHT_RED, e);
                 }
@@ -301,6 +302,27 @@ fn agent_picker(ui: &mut egui::Ui, s: &mut Session, ui_state: &mut Ui, team: Tea
     }
 }
 
+/// Which Team's first Player the Human takes over; its teammates keep the
+/// Team's Agent.
+fn human_picker(ui: &mut egui::Ui, s: &mut Session) {
+    let label = |t: Option<Team>| match t {
+        None => "Nobody".to_string(),
+        Some(t) => format!("{t:?} (first Player)"),
+    };
+    let current = s.human_team();
+    let mut picked = current;
+    egui::ComboBox::from_label("Human plays")
+        .selected_text(label(current))
+        .show_ui(ui, |ui| {
+            for t in [None, Some(Team::Home), Some(Team::Away)] {
+                ui.selectable_value(&mut picked, t, label(t));
+            }
+        });
+    if picked != current {
+        s.set_human(picked);
+    }
+}
+
 fn leaderboard(ui: &mut egui::Ui, ui_state: &Ui) {
     let Some(run) = &ui_state.run else { return };
     egui::CollapsingHeader::new(format!("Leaderboard: {}", run.name))
@@ -393,6 +415,12 @@ fn settings(ui: &mut egui::Ui, s: &mut Session) {
             "stalemate distance",
         );
         slider(ui, &mut r.kickoff_distance, 1.0..=15.0, "kickoff distance");
+        slider(
+            ui,
+            &mut r.kickoff_spread_degrees,
+            0.0..=360.0,
+            "kickoff spread °",
+        );
         slider(ui, &mut r.kickoff_jitter, 0.0..=2.0, "kickoff jitter");
         ui.label("Rule Switches: none in v1.");
     });

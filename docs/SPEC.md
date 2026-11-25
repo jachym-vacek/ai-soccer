@@ -34,7 +34,7 @@ ai-soccer/
 - **Kickoff**: Ball at centre, Players at symmetric starting positions equidistant from the Ball; nobody has possession. Then the Ball and every Player are each nudged by a seeded random offset within `rules.kickoff_jitter` (default 0.5 m; 0 keeps exact symmetry), so the same Policy on both sides doesn't run head-on into a pinned Ball.
 - **Match length**: 60 simulated seconds (configurable).
 - **Stalemate Reset**: if the Ball moves less than a threshold for N seconds (configurable), reset to Kickoff.
-- **Pitch size** scales with Team size via presets (small for 1v1, larger for 3v3+), each overridable.
+- **Pitch size** and the Kickoff formation scale with Team size via presets (small for 1v1, larger for 3v3+; each Team's Players spread over an arc of `rules.kickoff_spread_degrees` at `rules.kickoff_distance` from the Ball), each overridable.
 
 ### Rules
 Minimal by default: no offside, no fouls, no throw-ins, no goalkeepers. Additional rules are **Rule Switches** in the config, off by default (none required for v1; the mechanism must exist so they can be added later).
@@ -103,10 +103,10 @@ runs/<name>/
 
 Native Rust app (macroquad + egui). v1 features:
 - Play / pause / single-step / speed control.
-- Pick the Agent for each Team: any Checkpoint, Scripted Bot, Random, or Human; **follow latest** mode auto-reloads the newest Checkpoint of a run.
+- Pick the Agent for each Team: any Checkpoint, Scripted Bot, or Random, and let a Human take over one of its Players; **follow latest** mode auto-reloads the newest Checkpoint of a run.
 - Toggle Ray visualisation (coloured by kind hit) and Action overlay.
 - Sliders for physics and Rule Switches — affect only the Viewer's Match, never training.
-- Human control of one Player via keyboard or gamepad.
+- Human control of one Player via keyboard or gamepad; the Human's teammates keep playing their Team's Agent (e.g. a Checkpoint).
 - Rating leaderboard for the selected run.
 - Score and clock display.
 

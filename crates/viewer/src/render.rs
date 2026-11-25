@@ -4,7 +4,7 @@ use crate::{PANEL_WIDTH, RaysFor, Ui};
 use macroquad::prelude::*;
 use soccer_core::observation::RayKind;
 use soccer_core::{Match, Team};
-use viewer::{AgentChoice, Session, ray_overlay};
+use viewer::{Session, ray_overlay};
 
 /// Drawn depth of each Goal behind its line, in metres.
 const GOAL_DEPTH: f32 = 1.0;
@@ -131,9 +131,7 @@ pub(crate) fn draw_match(v: &View, s: &Session, ui_state: &Ui) {
     }
 
     // Players.
-    let human_team = [Team::Home, Team::Away]
-        .into_iter()
-        .find(|&t| *s.agent(t) == AgentChoice::Human);
+    let human = s.human_player();
     for (i, p) in m.players.iter().enumerate() {
         let c = v.pt(p.body.pos);
         let r = v.len(ph.player_radius);
@@ -145,8 +143,7 @@ pub(crate) fn draw_match(v: &View, s: &Session, ui_state: &Ui) {
             Color::new(1.0, 1.0, 1.0, 0.15),
         );
         draw_circle(c.x, c.y, r, team_color(p.team));
-        let first_of_team = m.players.iter().position(|q| q.team == p.team) == Some(i);
-        if human_team == Some(p.team) && first_of_team {
+        if human == Some(i) {
             draw_circle_lines(c.x, c.y, r + 3.0, 3.0, YELLOW);
         }
         let label = i.to_string();

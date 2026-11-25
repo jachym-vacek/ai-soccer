@@ -68,7 +68,7 @@ fn human_can_play_against_a_checkpoint() {
     let dir = make_run(root.path(), "r");
     write_checkpoint(&dir, "ckpt_000020", &run_config(), E);
     let mut s = Session::new(run_config(), 0);
-    s.set_agent(Team::Home, AgentChoice::Human).unwrap();
+    s.set_human(Some(Team::Home));
     s.set_agent(Team::Away, checkpoint(&dir, "ckpt_000020"))
         .unwrap();
     s.human.up = true;
@@ -159,4 +159,30 @@ fn loading_a_runs_config_makes_it_the_one_sliders_reset_to() {
     s.apply_config(c);
     s.reset_config();
     assert_eq!(s.config(), &run_config());
+}
+
+#[test]
+fn human_plays_one_player_and_the_teams_checkpoint_plays_the_teammate() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = make_run(root.path(), "r");
+    let mut config = run_config();
+    config.rules.team_size = 2;
+    write_checkpoint(&dir, "ckpt_000020", &config, E);
+    let mut s = Session::new(config, 0);
+    s.set_agent(Team::Home, checkpoint(&dir, "ckpt_000020"))
+        .unwrap();
+    s.set_human(Some(Team::Home));
+    s.human.up = true;
+    run_ticks(&mut s, 20);
+
+    assert_eq!(s.human_player(), Some(0));
+    assert_eq!(s.agent(Team::Home), &checkpoint(&dir, "ckpt_000020"));
+    let p = &s.state().players;
+    assert!(p[0].body.vel.y > 1.0, "Human moves up: {:?}", p[0].body.vel);
+    assert!(p[0].body.vel.x.abs() < 0.5, "{:?}", p[0].body.vel);
+    assert!(
+        p[1].body.vel.x > 1.0,
+        "the teammate plays the Checkpoint: {:?}",
+        p[1].body.vel
+    );
 }

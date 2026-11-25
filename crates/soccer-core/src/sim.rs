@@ -138,15 +138,15 @@ impl Match {
         self.kickoff();
     }
 
-    /// Ball at centre, Players at symmetric positions on a circle of radius
-    /// `kickoff_distance` around it, everything at rest; then every body is
+    /// Ball at centre, each Team's Players spread evenly over an arc of
+    /// `kickoff_spread_degrees` on a circle of radius `kickoff_distance`
+    /// around it, mirrored between Teams, everything at rest; then every body is
     /// nudged by an independent uniform offset within a disc of radius
     /// `kickoff_jitter`, so neither side is an exact mirror of the other.
     pub fn kickoff(&mut self) {
         let n = self.config.players_per_team();
         let d = self.config.rules.kickoff_distance;
-        // Spread a Team's Players over an arc facing the Ball.
-        let spread = std::f32::consts::FRAC_PI_2;
+        let spread = self.config.rules.kickoff_spread_degrees.to_radians();
         for (i, p) in self.players.iter_mut().enumerate() {
             let k = i % n;
             let offset = if n > 1 {

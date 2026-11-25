@@ -39,7 +39,8 @@ fn changing_the_ray_count_keeps_the_match_going() {
 #[test]
 fn changing_team_size_starts_a_new_match_keeping_the_agents() {
     let mut s = Session::new(Config::preset(1), 0);
-    s.set_agent(Team::Home, AgentChoice::Human).unwrap();
+    s.set_agent(Team::Home, AgentChoice::Random).unwrap();
+    s.set_human(Some(Team::Home));
     s.advance(2.0);
     let mut c = s.config().clone();
     c.rules.team_size = 2;
@@ -47,7 +48,8 @@ fn changing_team_size_starts_a_new_match_keeping_the_agents() {
     assert_eq!(s.state().players.len(), 4);
     assert_eq!(s.state().ticks, 0);
     assert_eq!(s.actions().len(), 4);
-    assert_eq!(s.agent(Team::Home), &AgentChoice::Human);
+    assert_eq!(s.agent(Team::Home), &AgentChoice::Random);
+    assert_eq!(s.human_player(), Some(0));
     s.advance(1.0);
 }
 
@@ -64,7 +66,7 @@ fn reset_restores_the_config_the_viewer_started_with() {
 }
 
 #[test]
-fn team_size_slider_moves_the_match_to_that_team_sizes_preset_pitch() {
+fn team_size_slider_moves_the_match_to_that_team_sizes_preset_pitch_and_kickoff() {
     let mut s = Session::new(Config::preset(1), 0);
     let mut c = s.config().clone();
     c.physics.kick_impulse = 9.0;
@@ -77,6 +79,8 @@ fn team_size_slider_moves_the_match_to_that_team_sizes_preset_pitch() {
         (40.0, 26.0, 7.0)
     );
     assert_eq!(p.kick_impulse, 9.0, "other settings are kept");
+    let r = &s.config().rules;
+    assert_eq!((r.kickoff_distance, r.kickoff_spread_degrees), (6.0, 120.0));
     assert_eq!(s.state().players.len(), 6);
 
     s.set_team_size(1);

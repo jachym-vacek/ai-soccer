@@ -1,0 +1,35 @@
+# 3v3 PPO Self-play. Any field left out comes from the 3v3 preset
+# (simulation: Pitch size, Kickoff formation) or the defaults in
+# python/ai_soccer/config.py. Warm-start from a smaller Team size with
+#   uv run python -m ai_soccer.train ../configs/3v3.toml --name <run> --init-from <ckpt.pt>
+# (network and sensors must match the source run's).
+
+[rules]
+team_size = 3
+
+[sensors]
+ray_shape = "sector"  # docs/adr/0003-sector-rays.md
+
+[rewards]
+goal = 1.0  # shared by the whole Team
+ball_proximity = 0.1  # Shaping Rewards are individual
+ball_progress = 0.1
+kick = 0.0  # farmable in Self-play, also between teammates (see rewards.kick in config.rs)
+
+[network]
+hidden = [256, 256]
+activation = "tanh"
+
+[training]
+seed = 0
+device = "auto"
+# Three times the Players per Match of 1v1: a third of the Matches keep a PPO
+# iteration about the same size.
+matches = 170
+total_decision_steps = 150_000_000
+
+[selfplay]
+checkpoint_interval = 20
+latest_ratio = 0.8
+past_ratio = 0.2
+scripted_bot_ratio = 0.05

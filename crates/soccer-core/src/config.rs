@@ -58,6 +58,9 @@ pub struct RulesConfig {
     pub stalemate_distance: f32,
     /// Distance of every Player from the Ball at Kickoff.
     pub kickoff_distance: f32,
+    /// A Team's Players stand evenly spread over an arc of this many degrees
+    /// around the Ball, centred on the line to their own Goal.
+    pub kickoff_spread_degrees: f32,
     /// At every Kickoff, the Ball and each Player move by a random offset
     /// within a disc of this radius; 0 keeps the exact mirror symmetry.
     pub kickoff_jitter: f32,
@@ -112,11 +115,12 @@ pub struct RewardsConfig {
 impl Config {
     /// Defaults for a Team size: the Pitch grows with the number of Players.
     pub fn preset(team_size: u32) -> Config {
-        let (pitch_width, pitch_height, goal_width) = match team_size {
-            0 | 1 => (24.0, 16.0, 5.0),
-            2 => (32.0, 20.0, 6.0),
-            _ => (40.0, 26.0, 7.0),
-        };
+        let (pitch_width, pitch_height, goal_width, kickoff_distance, kickoff_spread_degrees) =
+            match team_size {
+                0 | 1 => (24.0, 16.0, 5.0, 4.0, 90.0),
+                2 => (32.0, 20.0, 6.0, 5.0, 90.0),
+                _ => (40.0, 26.0, 7.0, 6.0, 120.0),
+            };
         Config {
             physics: PhysicsConfig {
                 pitch_width,
@@ -144,7 +148,8 @@ impl Config {
                 decision_interval_ticks: 4,
                 stalemate_seconds: 10.0,
                 stalemate_distance: 1.0,
-                kickoff_distance: 4.0,
+                kickoff_distance,
+                kickoff_spread_degrees,
                 kickoff_jitter: 0.5,
                 switches: RuleSwitches::default(),
             },
@@ -210,6 +215,9 @@ impl Config {
     fn validate(&self) -> Result<(), String> {
         if self.rules.decision_interval_ticks == 0 {
             return Err("rules.decision_interval_ticks must be >= 1".into());
+        }
+        if !(0.0..=360.0).contains(&self.rules.kickoff_spread_degrees) {
+            return Err("rules.kickoff_spread_degrees must be within 0..=360".into());
         }
         if self.rules.kickoff_jitter < 0.0 {
             return Err("rules.kickoff_jitter must be >= 0".into());

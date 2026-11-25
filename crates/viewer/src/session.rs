@@ -27,6 +27,8 @@ pub struct Session {
     pub speed: f32,
     /// What the Human is currently pressing.
     pub human: HumanInput,
+    /// The Team whose first Player the Human controls, if any.
+    human_team: Option<Team>,
 }
 
 impl Session {
@@ -49,6 +51,7 @@ impl Session {
             paused: false,
             speed: 1.0,
             human: HumanInput::default(),
+            human_team: None,
         }
     }
 
@@ -65,19 +68,31 @@ impl Session {
         &self.choices[team.index()]
     }
 
-    /// Give `team` a new Agent. Only one Team can be Human: the other Team
-    /// falls back to the Scripted Bot. If the Agent cannot be built (e.g. a
-    /// Checkpoint file is missing or invalid), nothing changes.
+    /// Give `team` a new Agent, which plays all of its Players except the
+    /// Human's. If the Agent cannot be built (e.g. a Checkpoint file is
+    /// missing or invalid), nothing changes.
     pub fn set_agent(&mut self, team: Team, choice: AgentChoice) -> Result<(), String> {
         let i = team.index();
         self.agents[i] = agent::build(&choice, self.seed + i as u64)?;
         self.choices[i] = choice;
-        let other = team.opponent().index();
-        if self.choices[i] == AgentChoice::Human && self.choices[other] == AgentChoice::Human {
-            self.agents[other] = agent::build(&AgentChoice::ScriptedBot, 0)?;
-            self.choices[other] = AgentChoice::ScriptedBot;
-        }
         Ok(())
+    }
+
+    /// Let the Human control the first Player of `team` (or nobody); the
+    /// rest of that Team keeps playing the Team's Agent.
+    pub fn set_human(&mut self, team: Option<Team>) {
+        self.human_team = team;
+    }
+
+    /// The Team whose first Player the Human controls, if any.
+    pub fn human_team(&self) -> Option<Team> {
+        self.human_team
+    }
+
+    /// The index of the Player the Human controls, if any.
+    pub fn human_player(&self) -> Option<usize> {
+        let team = self.human_team?;
+        self.m.players.iter().position(|p| p.team == team)
     }
 
     /// Let follow-latest Agents pick up Checkpoints written since the last call.
@@ -145,8 +160,9 @@ impl Session {
         self.since_decision %= self.m.config.rules.decision_interval_ticks;
     }
 
-    /// Change the Team size and move to that Team size's preset Pitch (SPEC
-    /// §2), keeping every other setting. Starts a new Match.
+    /// Change the Team size and move to that Team size's preset Pitch and
+    /// Kickoff formation (SPEC §2), keeping every other setting. Starts a
+    /// new Match.
     pub fn set_team_size(&mut self, team_size: u32) {
         let preset = Config::preset(team_size);
         let mut c = self.m.config.clone();
@@ -154,6 +170,8 @@ impl Session {
         c.physics.pitch_width = preset.physics.pitch_width;
         c.physics.pitch_height = preset.physics.pitch_height;
         c.physics.goal_width = preset.physics.goal_width;
+        c.rules.kickoff_distance = preset.rules.kickoff_distance;
+        c.rules.kickoff_spread_degrees = preset.rules.kickoff_spread_degrees;
         self.apply_config(c);
     }
 
@@ -190,10 +208,14 @@ impl Session {
             return;
         }
         if self.since_decision == 0 {
-            let human = self.human.action();
+            let human_player = self.human_player();
             for (i, a) in self.actions.iter_mut().enumerate() {
-                let team = self.m.players[i].team;
-                *a = self.agents[team.index()].act(&self.m, i, human);
+                *a = if Some(i) == human_player {
+                    self.human.action()
+                } else {
+                    let team = self.m.players[i].team;
+                    self.agents[team.index()].act(&self.m, i)
+                };
             }
         }
         self.m.tick(&self.actions);

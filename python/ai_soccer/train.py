@@ -13,6 +13,8 @@ Self-play:
   from evaluation Matches.
 
     uv run python -m ai_soccer.train ../configs/1v1.toml --name my-run
+    uv run python -m ai_soccer.train ../configs/2v2.toml --name my-2v2 \
+        --init-from ../runs/my-run/checkpoints/ckpt_001520.pt
 """
 
 from __future__ import annotations
@@ -63,7 +65,16 @@ def log_line(msg: str) -> None:
     print(msg, flush=True)
 
 
-def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=log_line) -> TrainResult:
+def train(
+    exp: Experiment,
+    run_dir,
+    max_iterations: int | None = None,
+    log=log_line,
+    init_from: str | Path | None = None,
+) -> TrainResult:
+    """Run PPO Self-play into `run_dir`. `init_from`: a Checkpoint `.pt`
+    (e.g. of a smaller Team size: Observation size is Team-size independent)
+    whose network weights, not optimizer state, the learner starts from."""
     from torch.utils.tensorboard import SummaryWriter
 
     t, sp = exp.training, exp.selfplay
@@ -90,6 +101,12 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=log_l
         num_iterations = min(num_iterations, max_iterations)
 
     net = ActorCritic(O, exp.network).to(device)
+    if init_from is not None:
+        state = torch.load(init_from, map_location=device, weights_only=True)
+        if state["obs_len"] != O or state["network"] != dataclasses.asdict(exp.network):
+            raise ValueError(f"{init_from} has a different Observation length or network than this run")
+        net.load_state_dict(state["model"])
+        (run_dir / "init_from.txt").write_text(str(init_from) + "\n", encoding="utf-8")
     opt = torch.optim.Adam(net.parameters(), lr=t.learning_rate, eps=1e-5)
     mm = Matchmaker(sp, rng)
     ratings = Ratings(sp.elo_initial, sp.elo_k, anchor="random")
@@ -304,8 +321,8 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=log_l
     return TrainResult(
         iterations=num_iterations,
         decision_steps=global_steps,
-        decision_steps_per_second=global_steps / loop_seconds,
-        learner_samples_per_second=learner_samples / loop_seconds,
+        decision_steps_per_second=global_steps / loop_seconds if loop_seconds else 0.0,
+        learner_samples_per_second=learner_samples / loop_seconds if loop_seconds else 0.0,
         wall_seconds=time.perf_counter() - t_start,
         net=net,
     )
@@ -340,11 +357,12 @@ def main() -> None:
     ap.add_argument("--runs-dir", default=str(REPO_ROOT / "runs"))
     ap.add_argument("--device", choices=["auto", "cpu", "cuda"], help="override training.device")
     ap.add_argument("--max-iterations", type=int)
+    ap.add_argument("--init-from", help="warm-start from this Checkpoint's weights (.pt), e.g. of a smaller Team size")
     args = ap.parse_args()
     exp = load_experiment_file(args.config)
     if args.device:
         exp.training.device = args.device
-    res = train(exp, Path(args.runs_dir) / args.name, max_iterations=args.max_iterations)
+    res = train(exp, Path(args.runs_dir) / args.name, max_iterations=args.max_iterations, init_from=args.init_from)
     print(
         f"done: {res.iterations} iterations, {res.decision_steps:,} Decision Steps in "
         f"{res.wall_seconds:.0f}s; full loop {res.decision_steps_per_second:,.0f} Decision Steps/s "

@@ -40,8 +40,10 @@ cargo run --release -p viewer                    # runs in ./runs
 cargo run --release -p viewer -- path/to/runs 1v1   # other folder, preselect run `1v1`
 ```
 
-Pick an Agent per Team (Scripted Bot, Random, Human, or a Checkpoint of the selected
-run). Selecting a run applies its frozen `config.toml`, so its Checkpoints see the
+Pick an Agent per Team (Scripted Bot, Random, or a Checkpoint of the selected run), and
+under "Human plays" which Team's first Player you control (highlighted in yellow); its
+teammates keep playing the Team's Agent, so you can play alongside a Checkpoint. The
+team size slider moves to that Team size's preset Pitch and Kickoff formation. Selecting a run applies its frozen `config.toml`, so its Checkpoints see the
 sensors they were trained with, and shows its Rating leaderboard. "Latest of <run>"
 follows the run: the Viewer re-reads `checkpoints/` every 2 s and hot-reloads the
 newest Checkpoint while a training job runs. Checkpoints sample their Actions, as in
@@ -59,6 +61,29 @@ Space / J to Kick, or a gamepad (left stick / D-pad, A or right trigger). P paus
 N single-steps while paused. Overlays show each Player's Rays (coloured by kind, as
 its Observation reports them, so they change with Occlusion) and current Actions.
 Physics, rules and sensor sliders change only the Viewer's Match; nothing is saved.
+
+## Training
+
+```sh
+cd python
+uv run python -m ai_soccer.train ../configs/1v1.toml --name my-1v1
+uv run python -m ai_soccer.train ../configs/2v2.toml --name my-2v2 \
+    --init-from ../runs/my-1v1/checkpoints/ckpt_001520.pt
+```
+
+`configs/2v2.toml` and `configs/3v3.toml` use their Team size's preset (Pitch size,
+Kickoff formation: `rules.kickoff_distance` and `rules.kickoff_spread_degrees`), each
+overridable. One shared Policy plays every Player of a Team; the Goal Reward is shared
+by the Team, Shaping Rewards are individual. Observation size does not depend on Team
+size, so `--init-from` can warm-start a run from a Checkpoint of a smaller Team size
+(network and sensors must match; the source is recorded in `init_from.txt`).
+
+Reference 2v2 run (2026-11-25, `runs/2v2-warm`): `configs/2v2.toml` warm-started from the
+1v1 `ckpt_001520`, 150M Decision Steps in 67 min on CUDA. Before any 2v2 training the 1v1
+Policy draws even with a 2v2 Scripted Bot Team (W30 D73 L25 over 128 Matches); it dips
+for ~80 iterations while adapting, then pulls ahead. Its final `ckpt_001140` over 256
+fresh evaluation Matches: Scripted Bot Team W199 D47 L10 (goals 414-47), Random W255 D1
+L0 (2042-5).
 
 ## Throughput benchmark
 
@@ -85,6 +110,15 @@ With sector Rays (`ray_shape = "sector"`, docs/adr/0003-sector-rays.md), measure
 | Rust, 1v1, 1024 Matches        | 6.0M         | 2.2M           |
 | Rust, 3v3, 1024 Matches        | 0.70M        | 0.49M          |
 
+Larger Teams, measured 2026-11-25 on the same laptop in one session (Rust, 1024 Matches;
+Decision Steps/s per Player in brackets):
+
+| Team size | Line Ticks/s   | Sector Ticks/s  |
+|-----------|---------------:|----------------:|
+| 1v1       | 5.5M (2.7M)    | 2.7M (1.3M)     |
+| 2v2       | 2.1M (2.1M)    | 1.0M (1.0M)     |
+| 3v3       | 1.4M (2.1M)    | 0.56M (0.84M)   |
+
 ### Full training loop
 
 ```sh
@@ -99,6 +133,17 @@ iterations per run (target: ≥ 50k Decision Steps/s per Player):
 |---------------------|--------:|-----------:|----------------------------:|------------------:|
 | CUDA, GTX 1650 Ti   | 512     | 5–8        | 86k–102k                    | 84k–99k           |
 | CPU (8 cores)       | 512     | 3          | 15k–17k                     | 15k–16k           |
+
+Per Team size with its config (`configs/<n>v<n>.toml`, sector Rays, Matches scaled so a
+PPO iteration stays the same size), CUDA, 8 iterations, measured 2026-11-25:
+
+| Config | Matches | Decision Steps/s per Player | Learner samples/s |
+|--------|--------:|----------------------------:|------------------:|
+| 1v1    | 512     | 90k                         | 88k               |
+| 2v2    | 256     | 87k                         | 84k               |
+| 3v3    | 170     | 89k                         | 86k               |
+
+The whole 2v2 reference run, including evaluation Matches, averaged 54k.
 
 The first CUDA iterations include warm-up, so short runs read low (60k at 5
 iterations on a cold start). Only CUDA meets the target.

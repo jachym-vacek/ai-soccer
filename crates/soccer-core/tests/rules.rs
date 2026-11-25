@@ -191,3 +191,39 @@ fn kickoff_jitter_is_redrawn_after_a_goal_or_stalemate_and_is_seeded() {
         "a restarted Match continues the random stream"
     );
 }
+
+#[test]
+fn larger_teams_start_farther_out_on_a_wider_arc_from_their_preset() {
+    // Worked by hand: Home Players on an arc around the Ball, centred on −x.
+    let cases: [(u32, &[(f32, f32)]); 3] = [
+        (1, &[(-4.0, 0.0)]),
+        // 5 m out, 90° arc: ±45°.
+        (2, &[(-3.5355, -3.5355), (-3.5355, 3.5355)]),
+        // 6 m out, 120° arc: −60°, 0°, +60°.
+        (3, &[(-3.0, -5.1962), (-6.0, 0.0), (-3.0, 5.1962)]),
+    ];
+    for (team_size, expected) in cases {
+        let mut cfg = soccer_core::Config::preset(team_size);
+        cfg.rules.kickoff_jitter = 0.0;
+        let m = Match::new(&cfg);
+        for (p, &(x, y)) in m.players.iter().zip(expected) {
+            assert!(
+                approx(p.body.pos.x, x, 1e-3) && approx(p.body.pos.y, y, 1e-3),
+                "{team_size}v{team_size}: {:?} vs ({x}, {y})",
+                p.body.pos
+            );
+        }
+    }
+}
+
+#[test]
+fn kickoff_formation_can_be_overridden_in_the_config() {
+    let cfg = soccer_core::Config::from_toml_str(
+        "[rules]\nteam_size = 2\nkickoff_distance = 3.0\nkickoff_spread_degrees = 180.0\nkickoff_jitter = 0.0\n",
+    )
+    .unwrap();
+    let m = Match::new(&cfg);
+    assert!(approx(m.players[0].body.pos.x, 0.0, 1e-4));
+    assert!(approx(m.players[0].body.pos.y, -3.0, 1e-4));
+    assert!(approx(m.players[1].body.pos.y, 3.0, 1e-4));
+}

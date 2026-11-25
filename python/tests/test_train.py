@@ -3,6 +3,7 @@
 import json
 import tomllib
 
+import pytest
 import torch
 
 from ai_soccer.config import load_experiment
@@ -101,3 +102,22 @@ def test_eval_summary_shows_record_goals_and_goal_difference_per_match():
 
     r = EvalResult(wins=3, draws=1, losses=0, goals_for=9, goals_against=1)
     assert eval_summary(r) == "W3/D1/L0 (9-1, +2.00/match)"
+
+
+def test_a_2v2_run_can_warm_start_from_a_1v1_checkpoint(tmp_path):
+    first = train(load_experiment(TINY), tmp_path / "solo", max_iterations=2)
+    ckpt = tmp_path / "solo" / "checkpoints" / "ckpt_000002.pt"
+
+    two = TINY.replace("[rules]\n", "[rules]\nteam_size = 2\n")
+    warm = train(load_experiment(two), tmp_path / "duo", max_iterations=0, init_from=ckpt)
+    for (k, a), (_, b) in zip(first.net.state_dict().items(), warm.net.state_dict().items()):
+        assert torch.equal(a.cpu(), b.cpu()), k
+    assert (tmp_path / "duo" / "init_from.txt").read_text().strip() == str(ckpt)
+
+
+def test_warm_start_refuses_a_checkpoint_with_a_different_network(tmp_path):
+    train(load_experiment(TINY), tmp_path / "solo", max_iterations=2)
+    ckpt = tmp_path / "solo" / "checkpoints" / "ckpt_000002.pt"
+    wider = TINY.replace("hidden = [32]", "hidden = [48]")
+    with pytest.raises(ValueError, match="network"):
+        train(load_experiment(wider), tmp_path / "wide", max_iterations=0, init_from=ckpt)
