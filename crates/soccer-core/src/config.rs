@@ -85,7 +85,9 @@ pub struct RewardsConfig {
     pub ball_proximity: f32,
     /// Shaping: weight × (Ball movement toward the opponent Goal) / Pitch width.
     pub ball_progress: f32,
-    /// Shaping: weight per successful Kick.
+    /// Shaping: weight per successful Kick. Keep at 0 (or tiny) for
+    /// Self-play: it is not zero-sum, so two Players can farm it together by
+    /// pinning the Ball between them and Kicking it back and forth.
     pub kick: f32,
 }
 
@@ -137,7 +139,7 @@ impl Config {
                 goal: 1.0,
                 ball_proximity: 0.1,
                 ball_progress: 0.1,
-                kick: 0.01,
+                kick: 0.0,
             },
         }
     }

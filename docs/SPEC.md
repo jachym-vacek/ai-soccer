@@ -77,7 +77,7 @@ One shared Policy controls every Player on a Team; each acts on its own Observat
 - **Algorithm**: PPO, adapted from a proven single-file CleanRL-style implementation, extended for Self-play. Tweaking happens via config, not code edits.
 - **Rewards**:
   - **Goal Reward**: +1 scoring / −1 conceding, shared by the whole Team.
-  - **Shaping Rewards** (individual, each with a configurable weight and an annealing schedule to 0): proximity to Ball, Ball progress toward opponent Goal, Kicking the Ball.
+  - **Shaping Rewards** (individual, each with a configurable weight and an annealing schedule to 0): proximity to Ball, Ball progress toward opponent Goal, Kicking the Ball. The Kick reward defaults to 0: it is not zero-sum, and in Self-play both Players learned to farm it by pinning the Ball between them and Kicking it back and forth instead of trying to score.
 - **Self-play**: Checkpoints saved at a configurable interval into the **Opponent Pool**. Matchmaking: ~80% vs latest Policy, ~20% vs a uniformly sampled past Checkpoint, plus an occasional Match vs the Scripted Bot (all ratios configurable).
 - **Ratings**: every Checkpoint gets an Elo Rating, updated from evaluation Matches; persisted as a leaderboard file in the run folder.
 - **Team-size progression**: one Team size per run. A run may warm-start from a Checkpoint of a smaller Team size.
