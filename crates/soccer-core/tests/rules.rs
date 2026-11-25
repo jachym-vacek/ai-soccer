@@ -171,7 +171,11 @@ fn kickoff_jitter_is_redrawn_after_a_goal_or_stalemate_and_is_seeded() {
     let mut cfg = config(1);
     cfg.rules.kickoff_jitter = 0.5;
     let first = Match::with_seed(&cfg, 3).ball.pos;
-    assert_eq!(Match::with_seed(&cfg, 3).ball.pos, first, "same seed, same jitter");
+    assert_eq!(
+        Match::with_seed(&cfg, 3).ball.pos,
+        first,
+        "same seed, same jitter"
+    );
     assert_ne!(Match::with_seed(&cfg, 4).ball.pos, first);
 
     let mut m = Match::with_seed(&cfg, 3);
@@ -182,5 +186,8 @@ fn kickoff_jitter_is_redrawn_after_a_goal_or_stalemate_and_is_seeded() {
 
     let mut m = Match::with_seed(&cfg, 3);
     m.restart();
-    assert_ne!(m.ball.pos, first, "a restarted Match continues the random stream");
+    assert_ne!(
+        m.ball.pos, first,
+        "a restarted Match continues the random stream"
+    );
 }

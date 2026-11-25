@@ -50,3 +50,14 @@ fn rays_are_drawn_in_the_world_frame_for_the_away_team() {
     assert_eq!(kinds(&m, 1, 0), [RayKind::Opponent]);
     assert_eq!(kinds(&m, 1, 16), [RayKind::Ball]);
 }
+
+#[test]
+fn sector_rays_report_their_wedge_width_and_line_rays_none() {
+    let mut m = lined_up(true);
+    assert!(ray_overlay(&m, 0).iter().all(|r| r.half_width == 0.0));
+    m.config.sensors.ray_shape = soccer_core::RayShape::Sector;
+    let rays = ray_overlay(&m, 0);
+    let half = std::f32::consts::PI / 32.0;
+    assert!(rays.iter().all(|r| (r.half_width - half).abs() < 1e-6));
+    assert_eq!(kinds(&m, 0, 0)[0], RayKind::Opponent);
+}

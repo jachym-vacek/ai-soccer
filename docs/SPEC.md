@@ -55,8 +55,8 @@ Multi-discrete, chosen on each **Decision Step** (every 4 Ticks → 15 decisions
 ### Observation
 Always expressed in a mirrored frame where the Player's Team attacks to the right, so one Policy plays either side.
 
-- **Rays**: 32 Rays (configurable) evenly spaced over 360°. No facing direction. Each Ray reports a normalised distance (1.0 = nothing seen within max range) for each of six kinds: wall, Ball, teammate, opponent, own Goal, opponent Goal.
-- **Occlusion** (configurable, **on by default**): a Ray stops at the first thing it hits, so things can be hidden behind other Players. With Occlusion off, each kind is reported independently (see-through).
+- **Rays**: 32 Rays (configurable) evenly spaced over 360°. No facing direction. Each Ray reports a normalised distance (1.0 = nothing seen within max range) for each of six kinds: wall, Ball, teammate, opponent, own Goal, opponent Goal. `ray_shape` picks thin lines (the preset default) or sectors: each Ray covers its whole 360°/R wedge and reports the nearest thing of each kind whose width overlaps it (distance to its nearest edge), so a small Ball never falls between Rays; walls are measured along the wedge's centre line, and a Goal mouth counts when any part of it lies in the wedge (docs/adr/0003-sector-rays.md). Experiment configs use sectors.
+- **Occlusion** (configurable, **on by default**): a line Ray stops at the first thing it hits, so things can be hidden behind other Players; a sector Ray hides a thing only when nearer things cover all of its width within the wedge. With Occlusion off, each kind is reported independently (see-through).
 - **Body Sense**: own velocity (x, y), Ball-within-Kick-reach flag, remaining Kick cooldown.
 - **Frame stack**: the last 3 Observations (configurable) are concatenated, giving the Policy motion information.
 - No Score, no clock in v1.

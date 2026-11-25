@@ -7,6 +7,7 @@
 team_size = 1
 
 [sensors]
+ray_shape = "sector"  # docs/adr/0003-sector-rays.md
 rays = 64
 
 [rewards]

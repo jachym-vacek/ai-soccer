@@ -114,6 +114,10 @@ pub(crate) fn draw_match(v: &View, s: &Session, ui_state: &Ui) {
     for i in rays_for {
         let o = m.players[i].body.pos;
         for ray in ray_overlay(m, i) {
+            if ray.half_width > 0.0 {
+                draw_sector_ray(v, o, &ray);
+                continue;
+            }
             let mut from = 0.0;
             for hit in &ray.hits {
                 let a = v.pt(o + ray.dir * from);
@@ -191,4 +195,39 @@ pub(crate) fn draw_match(v: &View, s: &Session, ui_state: &Ui) {
     }
     let d = measure_text(&text, None, 34, 1.0);
     draw_text(&text, v.cx - d.width / 2.0, 50.0, 34.0, WHITE);
+}
+
+/// A sector Ray: a faint wedge out to the nearest thing it reports, and an
+/// arc at the distance of each thing, coloured by kind.
+fn draw_sector_ray(v: &View, o: soccer_core::Vec2, ray: &viewer::RayView) {
+    const ARC_SEGMENTS: usize = 4;
+    let rotated = |a: f32| {
+        let (sin, cos) = a.sin_cos();
+        soccer_core::Vec2::new(
+            ray.dir.x * cos - ray.dir.y * sin,
+            ray.dir.x * sin + ray.dir.y * cos,
+        )
+    };
+    let edges: Vec<soccer_core::Vec2> = (0..=ARC_SEGMENTS)
+        .map(|j| rotated(ray.half_width * (2.0 * j as f32 / ARC_SEGMENTS as f32 - 1.0)))
+        .collect();
+    let c = v.pt(o);
+    if let Some(first) = ray.hits.first() {
+        let mut fill = ray_color(first.kind);
+        fill.a = 0.12;
+        for w in edges.windows(2) {
+            let (a, b) = (
+                v.pt(o + w[0] * first.distance),
+                v.pt(o + w[1] * first.distance),
+            );
+            draw_triangle(c, a, b, fill);
+        }
+    }
+    for hit in &ray.hits {
+        let col = ray_color(hit.kind);
+        for w in edges.windows(2) {
+            let (a, b) = (v.pt(o + w[0] * hit.distance), v.pt(o + w[1] * hit.distance));
+            draw_line(a.x, a.y, b.x, b.y, 2.0, col);
+        }
+    }
 }

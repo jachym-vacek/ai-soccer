@@ -63,7 +63,7 @@ Physics, rules and sensor sliders change only the Viewer's Match; nothing is sav
 ## Throughput benchmark
 
 ```sh
-cargo run --release -p soccer-core --example bench -- 1024 5 1   # Rust only
+cargo run --release -p soccer-core --example bench -- 1024 5 1   # Rust only; append `sector` for sector Rays
 cd python && uv run python scripts/bench_sim.py --matches 1024   # through Python
 ```
 
@@ -76,6 +76,14 @@ Observations every Decision Step (target: ≥ 1M 1v1 Ticks/s):
 | Python, 1v1, 1024 Matches      | 6.6M    | 3.3M                        |
 | Python, 1v1, 4096 Matches      | 4.9M    | 2.4M                        |
 | Python, 3v3, 1024 Matches      | 1.6M    | 2.5M                        |
+
+With sector Rays (`ray_shape = "sector"`, docs/adr/0003-sector-rays.md), measured
+2026-11-25 on the same laptop alongside line Rays in the same session:
+
+| Setup                          | Line Ticks/s | Sector Ticks/s |
+|--------------------------------|-------------:|---------------:|
+| Rust, 1v1, 1024 Matches        | 6.0M         | 2.2M           |
+| Rust, 3v3, 1024 Matches        | 0.70M        | 0.49M          |
 
 ### Full training loop
 

@@ -393,11 +393,20 @@ fn settings(ui: &mut egui::Ui, s: &mut Session) {
             "stalemate distance",
         );
         slider(ui, &mut r.kickoff_distance, 1.0..=15.0, "kickoff distance");
+        slider(ui, &mut r.kickoff_jitter, 0.0..=2.0, "kickoff jitter");
         ui.label("Rule Switches: none in v1.");
     });
     egui::CollapsingHeader::new("Sensors").show(ui, |ui| {
         let sn = &mut c.sensors;
         ui.checkbox(&mut sn.occlusion, "Occlusion");
+        let mut sector = sn.ray_shape == soccer_core::RayShape::Sector;
+        if ui.checkbox(&mut sector, "Sector Rays").changed() {
+            sn.ray_shape = if sector {
+                soccer_core::RayShape::Sector
+            } else {
+                soccer_core::RayShape::Line
+            };
+        }
         ui.add(egui::Slider::new(&mut sn.rays, 4..=128).text("rays"));
         slider(ui, &mut sn.ray_max_range, 1.0..=60.0, "ray max range");
     });

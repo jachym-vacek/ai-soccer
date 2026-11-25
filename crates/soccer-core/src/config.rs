@@ -77,6 +77,21 @@ pub struct SensorsConfig {
     pub ray_max_range: f32,
     pub occlusion: bool,
     pub frame_stack: u32,
+    /// Thin lines, or wedges that each cover their whole share of the
+    /// circle (docs/adr/0003-sector-rays.md).
+    pub ray_shape: RayShape,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RayShape {
+    /// A Ray sees only what its centre line hits; small things can fall
+    /// between neighbouring Rays.
+    #[default]
+    Line,
+    /// A Ray sees everything whose width overlaps its wedge of
+    /// 360° / `rays`, so nothing within range falls between Rays.
+    Sector,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -138,6 +153,7 @@ impl Config {
                 ray_max_range: 30.0,
                 occlusion: true,
                 frame_stack: 3,
+                ray_shape: RayShape::Line,
             },
             rewards: RewardsConfig {
                 goal: 1.0,
@@ -200,6 +216,9 @@ impl Config {
         }
         if self.sensors.frame_stack == 0 || self.sensors.rays == 0 {
             return Err("sensors.rays and sensors.frame_stack must be >= 1".into());
+        }
+        if self.sensors.ray_shape == RayShape::Sector && self.sensors.rays < 4 {
+            return Err("sensors.ray_shape = \"sector\" needs sensors.rays >= 4".into());
         }
         Ok(())
     }
