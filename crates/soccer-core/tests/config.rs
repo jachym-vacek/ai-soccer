@@ -21,6 +21,26 @@ fn larger_team_size_preset_has_a_larger_pitch() {
 }
 
 #[test]
+fn pitch_keeps_growing_up_to_5v5_and_stays_at_the_5v5_layout_beyond() {
+    let p: Vec<Config> = (1..=6).map(Config::preset).collect();
+    for w in p[..5].windows(2) {
+        assert!(w[1].physics.pitch_width > w[0].physics.pitch_width);
+        assert!(w[1].physics.pitch_height > w[0].physics.pitch_height);
+        assert!(w[1].physics.goal_width > w[0].physics.goal_width);
+    }
+    let four = &p[3].physics;
+    assert_eq!((four.pitch_width, four.pitch_height, four.goal_width), (46.0, 30.0, 8.0));
+    let five = &p[4];
+    assert_eq!(
+        (five.physics.pitch_width, five.physics.pitch_height, five.physics.goal_width),
+        (52.0, 34.0, 9.0)
+    );
+    assert_eq!((five.rules.kickoff_distance, five.rules.kickoff_spread_degrees), (8.0, 140.0));
+    assert_eq!(p[5].physics, p[4].physics);
+    assert_eq!(p[5].rules.kickoff_distance, p[4].rules.kickoff_distance);
+}
+
+#[test]
 fn toml_overrides_only_the_given_fields_on_top_of_the_team_size_preset() {
     let c = Config::from_toml_str(
         r#"

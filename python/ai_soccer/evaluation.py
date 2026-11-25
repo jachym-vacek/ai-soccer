@@ -3,6 +3,10 @@
 Evaluate a Checkpoint of a run against Random and the Scripted Bot:
 
     uv run python -m ai_soccer.evaluation ../runs/my-run [--checkpoint ckpt_000100] [--matches 64]
+
+or head-to-head against another Run's Checkpoint (default: its latest):
+
+    uv run python -m ai_soccer.evaluation ../runs/a --vs ../runs/b [--vs-checkpoint ckpt_000100]
 """
 
 from __future__ import annotations
@@ -18,6 +22,10 @@ from .config import Experiment
 from .lineup import AWAY, HOME, Lineup
 from .policy import load_policy
 from .runs import Run
+
+# The simulation sections that decide how a Match plays out; Rewards do not
+# change the Goals the Env counts, and sensors are compared as Observations.
+_MATCH_SECTIONS = ("physics", "rules")
 
 
 def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
@@ -99,29 +107,73 @@ def _evaluate(exp: Experiment, candidate, opponents: dict, n_matches: int, seed:
     return out
 
 
+def _checkpoint_agent(run: Run, checkpoint: str | None, device: str) -> tuple[str, PolicyAgent]:
+    name = checkpoint or run.latest()
+    if name is None:
+        raise FileNotFoundError(f"no Checkpoints in {run.dir / 'checkpoints'}")
+    state = run.load_checkpoint(name, device)
+    net = load_policy(state.obs_len, state.network, state.model, device)
+    return name, PolicyAgent(net, device)
+
+
 def evaluate_checkpoint(
     run_dir, checkpoint: str | None = None, n_matches: int = 64, seed: int = 0, device: str = "cpu"
 ) -> tuple[str, dict[str, EvalResult]]:
     """Play a run's Checkpoint (default: the latest) against Random and the
     Scripted Bot under the run's frozen config. Returns (Checkpoint name, results)."""
     run = Run.open(run_dir)
-    name = checkpoint or run.latest()
-    if name is None:
-        raise FileNotFoundError(f"no Checkpoints in {run.dir / 'checkpoints'}")
-    state = run.load_checkpoint(name, device)
-    net = load_policy(state.obs_len, state.network, state.model, device)
+    name, agent = _checkpoint_agent(run, checkpoint, device)
     opponents = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}
-    return name, evaluate(run.experiment, PolicyAgent(net, device), opponents, n_matches, seed)
+    return name, evaluate(run.experiment, agent, opponents, n_matches, seed)
+
+
+def head_to_head(
+    run_dir,
+    other_dir,
+    checkpoint: str | None = None,
+    other_checkpoint: str | None = None,
+    n_matches: int = 512,
+    seed: int = 0,
+    device: str = "cpu",
+) -> tuple[tuple[str, str], EvalResult]:
+    """One Run's Checkpoint against another Run's (each default: its latest)
+    under the first Run's frozen config, Home and Away split evenly. Refuses
+    Runs whose Matches play differently or whose Observations differ.
+    Returns ((Checkpoint name, other Checkpoint name), result for the first)."""
+    run, other = Run.open(run_dir), Run.open(other_dir)
+    mine, theirs = run.experiment.sim, other.experiment.sim
+    for section in _MATCH_SECTIONS:
+        if mine.get(section) != theirs.get(section):
+            raise ValueError(f"{run.dir} and {other.dir} have different {section} (Match rules differ)")
+    if run.experiment.observation_spec != other.experiment.observation_spec:
+        raise ValueError(f"{run.dir} and {other.dir} were trained on different Observations")
+    name, agent = _checkpoint_agent(run, checkpoint, device)
+    other_name, other_agent = _checkpoint_agent(other, other_checkpoint, device)
+    res = evaluate(run.experiment, agent, {"other": other_agent}, n_matches, seed)
+    return (name, other_name), res["other"]
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Evaluate a Checkpoint against Random and the Scripted Bot")
+    ap = argparse.ArgumentParser(
+        description="Evaluate a Checkpoint against Random and the Scripted Bot, or against another Run's"
+    )
     ap.add_argument("run_dir", help="run folder, e.g. ../runs/my-run")
     ap.add_argument("--checkpoint", help="Checkpoint name (default: latest), e.g. ckpt_000100")
     ap.add_argument("--matches", type=int, default=64, help="evaluation Matches per opponent")
+    ap.add_argument("--vs", help="head-to-head against this Run folder's Checkpoint instead")
+    ap.add_argument("--vs-checkpoint", help="the other Run's Checkpoint (default: its latest)")
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--device", default="cpu")
     args = ap.parse_args()
+    if args.vs:
+        (name, other), r = head_to_head(
+            args.run_dir, args.vs, args.checkpoint, args.vs_checkpoint, args.matches, args.seed, args.device
+        )
+        print(
+            f"{name} vs {args.vs} {other}: win rate {r.win_rate:.3f} (W{r.wins} D{r.draws} L{r.losses}), "
+            f"goals {r.goals_for}-{r.goals_against}"
+        )
+        return
     name, results = evaluate_checkpoint(args.run_dir, args.checkpoint, args.matches, args.seed, args.device)
     for opp, r in results.items():
         print(

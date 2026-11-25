@@ -62,3 +62,51 @@ def test_evaluation_leaves_the_training_random_stream_untouched():
     torch.manual_seed(5)
     evaluate(short_matches(), PolicyAgent(net), {"random": RandomAgent()}, n_matches=2, seed=0)
     assert torch.equal(torch.rand(3), expected)
+
+
+def _run_with_checkpoint(path, toml, seed):
+    from ai_soccer.runs import Run
+
+    exp = load_experiment(toml)
+    run = Run.create(path, exp)
+    torch.manual_seed(seed)
+    net = ActorCritic(exp.make_env(1, seed=0).observation_len, exp.network)
+    run.save_checkpoint("ckpt_000001", net, torch.optim.Adam(net.parameters()), iteration=1, decision_steps=1)
+    return path
+
+
+SMALL = "[rules]\nmatch_seconds = 10.0\n[network]\nhidden = [8]\n"
+
+
+def test_head_to_head_plays_one_runs_checkpoint_against_anothers(tmp_path):
+    from ai_soccer.evaluation import head_to_head
+
+    a = _run_with_checkpoint(tmp_path / "a", SMALL, seed=0)
+    b = _run_with_checkpoint(tmp_path / "b", SMALL + "[rewards]\nball_proximity = 0.5\n[training]\nmatches = 7\n", seed=1)
+    names, r = head_to_head(a, b, n_matches=8, seed=0)
+    assert names == ("ckpt_000001", "ckpt_000001")
+    assert r.wins + r.draws + r.losses == 8
+    _, back = head_to_head(b, a, n_matches=8, seed=0)
+    assert back.wins + back.draws + back.losses == 8
+
+
+def test_head_to_head_refuses_runs_with_different_rules(tmp_path):
+    import pytest
+
+    from ai_soccer.evaluation import head_to_head
+
+    a = _run_with_checkpoint(tmp_path / "a", SMALL, seed=0)
+    b = _run_with_checkpoint(tmp_path / "b", SMALL.replace("10.0", "20.0"), seed=0)
+    with pytest.raises(ValueError, match="rules"):
+        head_to_head(a, b, n_matches=2, seed=0)
+
+
+def test_head_to_head_refuses_runs_trained_on_different_observations(tmp_path):
+    import pytest
+
+    from ai_soccer.evaluation import head_to_head
+
+    a = _run_with_checkpoint(tmp_path / "a", SMALL, seed=0)
+    b = _run_with_checkpoint(tmp_path / "b", SMALL + "[sensors]\nrays = 16\n", seed=0)
+    with pytest.raises(ValueError, match="Observations"):
+        head_to_head(a, b, n_matches=2, seed=0)

@@ -71,12 +71,25 @@ uv run python -m ai_soccer.train ../configs/2v2.toml --name my-2v2 \
     --init-from ../runs/my-1v1/checkpoints/ckpt_001520.pt
 ```
 
-`configs/2v2.toml` and `configs/3v3.toml` use their Team size's preset (Pitch size,
+`configs/2v2.toml` to `configs/5v5.toml` use their Team size's preset (Pitch size,
 Kickoff formation: `rules.kickoff_distance` and `rules.kickoff_spread_degrees`), each
 overridable. One shared Policy plays every Player of a Team; the Goal Reward is shared
 by the Team, Shaping Rewards are individual. Observation size does not depend on Team
 size, so `--init-from` can warm-start a run from a Checkpoint of a smaller Team size
 (network and sensors must match; the source is recorded in `init_from.txt`).
+
+Compare two Runs' Checkpoints head-to-head (same rules and Observations required):
+
+```sh
+uv run python -m ai_soccer.evaluation ../runs/a --vs ../runs/b --matches 512
+```
+
+The Team-size curriculum experiment (3v3 → 4v4 → 5v5 warm-started from 2v2, against
+5v5 from scratch on the same budget) runs unattended into `runs/team-size-curriculum/`:
+
+```sh
+uv run python scripts/team_size_curriculum.py          # --smoke for a 2-iteration dry run
+```
 
 Reference 2v2 run (2026-11-25, `runs/2v2-warm`): `configs/2v2.toml` warm-started from the
 1v1 `ckpt_001520`, 150M Decision Steps in 67 min on CUDA. Before any 2v2 training the 1v1

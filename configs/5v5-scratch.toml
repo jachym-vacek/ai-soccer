@@ -1,0 +1,34 @@
+# 5v5 PPO Self-play from scratch: the control arm of the Team-size curriculum
+# experiment (#31). Same as 5v5.toml, with the budget of the curriculum's
+# 3v3 + 4v4 + 5v5 steps. Any field left out comes from the 5v5 preset or the
+# defaults in python/ai_soccer/config.py.
+
+[rules]
+team_size = 5
+
+[sensors]
+ray_shape = "sector"  # docs/adr/0003-sector-rays.md
+
+[rewards]
+goal = 1.0  # shared by the whole Team
+ball_proximity = 0.1  # Shaping Rewards are individual
+ball_progress = 0.1
+kick = 0.0  # farmable in Self-play, also between teammates (see rewards.kick in config.rs)
+
+[network]
+hidden = [256, 256]
+activation = "tanh"
+
+[training]
+seed = 0
+device = "auto"
+# Five times the Players per Match of 1v1: 1/5 of the Matches keep a PPO
+# iteration about the same size.
+matches = 102
+total_decision_steps = 300_000_000
+
+[selfplay]
+checkpoint_interval = 20
+latest_ratio = 0.8
+past_ratio = 0.2
+scripted_bot_ratio = 0.05
