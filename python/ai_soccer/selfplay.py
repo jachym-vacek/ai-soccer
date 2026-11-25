@@ -1,12 +1,15 @@
-"""Self-play pieces: Elo Ratings, matchmaking, Shaping Reward annealing."""
+"""Self-play pieces: the Opponent Pool, matchmaking, Elo Ratings, Shaping
+Reward annealing."""
 
 from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Callable
 
 import numpy as np
 
+from .agents import RandomAgent, ScriptedBotAgent
 from .config import SelfPlayConfig
 from .files import write_atomic
 
@@ -51,6 +54,85 @@ class Matchmaker:
         if past.any():
             out[past] = self.rng.choice(np.array(self.active_past), size=int(past.sum()))
         return out
+
+
+class OpponentPool:
+    """The past Checkpoints the learner plays against, and the opponent drawn
+    for each Match of the training batch.
+
+    `load(actor_state)` turns a Checkpoint's actor weights into an Agent.
+    Loading builds a fresh network, which draws from torch's random stream,
+    so Policies are loaded only in `refresh()` (start of a PPO iteration) and
+    `eval_opponents()`."""
+
+    def __init__(
+        self,
+        cfg: SelfPlayConfig,
+        rng: np.random.Generator,
+        n_matches: int,
+        learner: object,
+        load: Callable[[dict], object],
+    ):
+        self.cfg, self.rng, self.learner, self.load = cfg, rng, learner, load
+        self.bot = ScriptedBotAgent()
+        self.names: list[str] = []
+        self._states: list[dict] = []  # actor state dicts (CPU)
+        self._loaded: dict[int, object] = {}  # Pool index -> Agent
+        self._grew = False
+        self._mm = Matchmaker(cfg, rng)
+        self._drawn = np.full(n_matches, LATEST, dtype=np.int64)  # per Match
+
+    def __len__(self) -> int:
+        return len(self._states)
+
+    @property
+    def active(self) -> list[int]:
+        """Pool indices that past-Checkpoint draws currently come from."""
+        return self._mm.active_past
+
+    def add(self, name: str, actor_state: dict) -> None:
+        self.names.append(name)
+        self._states.append(actor_state)
+        self._grew = True
+
+    def refresh(self) -> None:
+        """Re-draw the active past opponents if the Pool grew, and keep loaded
+        just the Policies that are active or still seated. Matches keep their
+        opponent until they end, so re-drawing more often would pile up many
+        distinct (slow, small-batch) opponent forwards."""
+        if self._grew:
+            self._grew = False
+            k = min(self.cfg.past_opponents_active, len(self))
+            self._mm.set_active_past(sorted(self.rng.choice(len(self), size=k, replace=False).tolist()))
+        needed = set(self.active) | {int(i) for i in self._drawn if i >= 0}
+        self._loaded = {i: self._loaded.get(i) or self.load(self._states[i]) for i in needed}
+
+    def draw(self, matches) -> tuple[np.ndarray, list]:
+        """Draw an opponent for each of `matches`. Returns the Matches and
+        their Agents ordered learner and Scripted Bot first, then by Pool
+        index, the order to seat them in."""
+        matches = np.asarray(matches, dtype=np.int64)
+        ids = self._mm.sample(len(matches))
+        self._drawn[matches] = ids
+        order = np.argsort(ids, kind="stable")
+        agents = [
+            self.learner if i == LATEST else self.bot if i == SCRIPTED_BOT else self._loaded[int(i)]
+            for i in ids[order]
+        ]
+        return matches[order], agents
+
+    def eval_opponents(self) -> dict[str, object]:
+        """Who a new Checkpoint is evaluated against: Random, the Scripted Bot,
+        the `eval_recent` latest Checkpoints and one uniformly drawn older one."""
+        opps: dict[str, object] = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}
+        n = len(self)
+        recent = list(range(max(0, n - self.cfg.eval_recent), n))
+        older = [i for i in range(n) if i not in recent]
+        if older:
+            recent.append(int(self.rng.choice(older)))
+        for i in recent:
+            opps[self.names[i]] = self.load(self._states[i])
+        return opps
 
 
 class Ratings:
