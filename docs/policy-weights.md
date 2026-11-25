@@ -2,7 +2,7 @@
 
 Every Checkpoint in `runs/<name>/checkpoints/` is written twice:
 
-- `ckpt_NNNNNN.pt`: PyTorch state (actor + critic, optimizer, iteration) for Python.
+- `ckpt_NNNNNN.pt`: PyTorch state (actor + critic, optimizer, iteration) for Python; see [run-folder.md](run-folder.md).
 - `ckpt_NNNNNN.policy.bin`: the Policy (actor only) for the Rust-side MLP inference
   (ADR-0002). This document is its format.
 

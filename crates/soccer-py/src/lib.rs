@@ -8,7 +8,7 @@ use numpy::{PyArray1, PyArray2, PyArray3, PyArrayMethods, PyReadonlyArray3};
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use sim::observation::{RAY_KINDS, frame_len};
-use sim::{Action, Config, MOVEMENT_OPTIONS, TICKS_PER_SECOND};
+use sim::{Action, Config, MOVEMENT_OPTIONS, SIM_SECTIONS, TICKS_PER_SECOND};
 
 #[pyclass(module = "soccer_core")]
 struct BatchEnv {
@@ -209,6 +209,7 @@ fn soccer_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<BatchEnv>()?;
     m.add("MOVEMENT_OPTIONS", MOVEMENT_OPTIONS)?;
     m.add("TICKS_PER_SECOND", TICKS_PER_SECOND)?;
+    m.add("SIM_SECTIONS", SIM_SECTIONS)?;
     m.add(
         "RAY_KINDS",
         [

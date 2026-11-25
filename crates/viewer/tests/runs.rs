@@ -62,3 +62,12 @@ fn leaderboard_comes_from_the_runs_ratings_in_rating_order() {
     assert_eq!(board[1].win_rate_vs_random, Some(0.625));
     assert_eq!(board[0].win_rate_vs_random, None);
 }
+
+#[test]
+fn a_run_whose_config_has_sections_the_viewer_does_not_know_still_opens() {
+    let root = tempfile::tempdir().unwrap();
+    let dir = make_run(root.path(), "r");
+    let text = format!("{RUN_CONFIG}\n[eval]\nmatches = 64\n");
+    std::fs::write(dir.join("config.toml"), text).unwrap();
+    assert_eq!(Run::open(&dir).unwrap().config, run_config());
+}

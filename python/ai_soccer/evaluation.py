@@ -9,15 +9,15 @@ from __future__ import annotations
 
 import argparse
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import numpy as np
 import torch
 
 from .agents import PolicyAgent, RandomAgent, ScriptedBotAgent
-from .config import Experiment, NetworkConfig, load_experiment_file
+from .config import Experiment
 from .lineup import AWAY, HOME, Lineup
 from .policy import load_policy
+from .runs import Run
 
 
 def play_matches(exp: Experiment, pairings, seed: int) -> list[np.ndarray]:
@@ -104,19 +104,14 @@ def evaluate_checkpoint(
 ) -> tuple[str, dict[str, EvalResult]]:
     """Play a run's Checkpoint (default: the latest) against Random and the
     Scripted Bot under the run's frozen config. Returns (Checkpoint name, results)."""
-    run_dir = Path(run_dir)
-    ckpts = sorted((run_dir / "checkpoints").glob("ckpt_*.pt"))
-    if checkpoint is None:
-        if not ckpts:
-            raise FileNotFoundError(f"no Checkpoints in {run_dir / 'checkpoints'}")
-        path = ckpts[-1]
-    else:
-        path = run_dir / "checkpoints" / f"{checkpoint}.pt"
-    exp = load_experiment_file(run_dir / "config.toml")
-    state = torch.load(path, map_location=device, weights_only=True)
-    net = load_policy(state["obs_len"], NetworkConfig(**state["network"]), state["model"], device)
+    run = Run.open(run_dir)
+    name = checkpoint or run.latest()
+    if name is None:
+        raise FileNotFoundError(f"no Checkpoints in {run.dir / 'checkpoints'}")
+    state = run.load_checkpoint(name, device)
+    net = load_policy(state.obs_len, state.network, state.model, device)
     opponents = {"random": RandomAgent(), "scripted_bot": ScriptedBotAgent()}
-    return path.stem, evaluate(exp, PolicyAgent(net, device), opponents, n_matches, seed)
+    return name, evaluate(run.experiment, PolicyAgent(net, device), opponents, n_matches, seed)
 
 
 def main() -> None:

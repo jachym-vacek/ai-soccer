@@ -23,7 +23,6 @@ Each PPO iteration: refresh the Opponent Pool, collect a rollout
 from __future__ import annotations
 
 import argparse
-import dataclasses
 import random
 import time
 from dataclasses import dataclass
@@ -35,12 +34,11 @@ import torch
 from .agents import PolicyAgent
 from .config import Experiment, load_experiment_file
 from .evaluation import EvalResult, evaluate
-from .files import write_atomic
 from .policy import ActorCritic, load_policy
 from .ppo import ppo_update
 from .rollout import RolloutCollector
+from .runs import RatingMeta, Run
 from .selfplay import OpponentPool, Ratings, shaping_scale
-from .weights import export_policy
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -81,11 +79,7 @@ def train(
     from torch.utils.tensorboard import SummaryWriter
 
     t, sp = exp.training, exp.selfplay
-    run_dir = Path(run_dir)
-    if (run_dir / "config.toml").exists():
-        raise FileExistsError(f"{run_dir} already holds a run; pick a new name")
-    (run_dir / "checkpoints").mkdir(parents=True, exist_ok=True)
-    (run_dir / "config.toml").write_text(exp.resolved_toml(), encoding="utf-8")
+    run = Run.create(run_dir, exp)
 
     random.seed(t.seed)
     np.random.seed(t.seed)
@@ -103,11 +97,11 @@ def train(
 
     net = ActorCritic(O, exp.network).to(device)
     if init_from is not None:
-        state = torch.load(init_from, map_location=device, weights_only=True)
-        if state["obs_len"] != O or state["network"] != dataclasses.asdict(exp.network):
+        state = Run.load_checkpoint_file(init_from, device)
+        if state.obs_len != O or state.network != exp.network:
             raise ValueError(f"{init_from} has a different Observation length or network than this run")
-        net.load_state_dict(state["model"])
-        (run_dir / "init_from.txt").write_text(str(init_from) + "\n", encoding="utf-8")
+        net.load_state_dict(state.model)
+        run.record_init_from(init_from)
     opt = torch.optim.Adam(net.parameters(), lr=t.learning_rate, eps=1e-5)
     pool = OpponentPool(
         sp,
@@ -119,8 +113,8 @@ def train(
     ratings = Ratings(sp.elo_initial, sp.elo_k, anchor="random")
     ratings.add("random")
     ratings.add("scripted_bot")
-    rating_meta: dict[str, dict] = {}
-    writer = SummaryWriter(str(run_dir / "tb"))
+    rating_meta: dict[str, RatingMeta] = {}
+    writer = SummaryWriter(str(run.tb_dir))
     collector = RolloutCollector(env, net, pool, t.rollout_steps, device)
 
     global_steps = 0
@@ -168,9 +162,7 @@ def train(
         if it % sp.checkpoint_interval == 0:
             name = f"ckpt_{it:06d}"
             wall = time.perf_counter() - t_start
-            results = checkpoint_and_rate(
-                name, it, global_steps, wall, exp, run_dir, net, opt, pool, ratings, rating_meta, device
-            )
+            results = checkpoint_and_rate(name, it, global_steps, wall, run, net, opt, pool, ratings, rating_meta, device)
             for opp in ("random", "scripted_bot"):
                 r = results[opp]
                 writer.add_scalar(f"eval/win_rate_vs_{opp}", r.win_rate, global_steps)
@@ -200,29 +192,19 @@ def checkpoint_and_rate(
     iteration: int,
     decision_steps: int,
     wall_seconds: float,
-    exp: Experiment,
-    run_dir: Path,
+    run: Run,
     net: ActorCritic,
     opt: torch.optim.Optimizer,
     pool: OpponentPool,
     ratings: Ratings,
-    rating_meta: dict[str, dict],
+    rating_meta: dict[str, RatingMeta],
     device,
 ) -> dict[str, EvalResult]:
-    """Write Checkpoint `name` (PyTorch state + Rust weight file), rate it
-    with Elo from evaluation Matches against the Pool's evaluation opponents,
-    save `ratings.json`, then add the Checkpoint to the Opponent Pool."""
-    ckpt_dir = run_dir / "checkpoints"
-    checkpoint = {
-        "iteration": iteration,
-        "decision_steps": decision_steps,
-        "obs_len": net.obs_len,
-        "network": dataclasses.asdict(exp.network),
-        "model": net.state_dict(),
-        "optimizer": opt.state_dict(),
-    }
-    write_atomic(ckpt_dir / f"{name}.pt", lambda tmp: torch.save(checkpoint, tmp))
-    export_policy(net, ckpt_dir / f"{name}.policy.bin")
+    """Write Checkpoint `name` to the Run, rate it with Elo from evaluation
+    Matches against the Pool's evaluation opponents, save the Ratings, then
+    add the Checkpoint to the Opponent Pool."""
+    exp = run.experiment
+    run.save_checkpoint(name, net, opt, iteration=iteration, decision_steps=decision_steps)
 
     opps = pool.eval_opponents()
     net.eval()
@@ -233,14 +215,14 @@ def checkpoint_and_rate(
     for opp_name, r in results.items():
         for s in r.scores:
             ratings.record(name, opp_name, s)
-    rating_meta[name] = {
-        "iteration": iteration,
-        "decision_steps": decision_steps,
-        "wall_seconds": round(wall_seconds, 1),
-        "win_rate_vs_random": results["random"].win_rate,
-        "win_rate_vs_scripted_bot": results["scripted_bot"].win_rate,
-    }
-    ratings.save(run_dir / "ratings.json", extra=rating_meta)
+    rating_meta[name] = RatingMeta(
+        iteration=iteration,
+        decision_steps=decision_steps,
+        wall_seconds=round(wall_seconds, 1),
+        win_rate_vs_random=results["random"].win_rate,
+        win_rate_vs_scripted_bot=results["scripted_bot"].win_rate,
+    )
+    run.save_ratings(ratings, rating_meta)
     pool.add(name, {k: v.detach().cpu().clone() for k, v in net.actor.state_dict().items()})
     return results
 

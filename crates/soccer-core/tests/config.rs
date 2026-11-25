@@ -69,7 +69,24 @@ fn a_runs_frozen_experiment_config_yields_its_simulation_sections() {
     assert_eq!(c.sensors.rays, 16);
     assert_eq!(c.sensors.frame_stack, 2);
     assert_eq!(c.physics, Config::preset(1).physics);
-    // Typos in the simulation sections and unknown sections are still errors.
+    // Typos inside the simulation sections are still errors. (Unknown
+    // sections are the Python side's to reject, before a Run starts.)
     assert!(Config::from_experiment_toml_str("[sensors]\nrayz = 3").is_err());
-    assert!(Config::from_experiment_toml_str("[nework]\nhidden = [64]").is_err());
+}
+
+#[test]
+fn a_run_config_keeps_only_the_simulation_sections_whatever_else_it_holds() {
+    let run = "[sensors]\nrays = 8\n[network]\nhidden = [4]\n[eval]\nanything = 1\n[future_python_section]\nx = \"y\"\n";
+    let c = Config::from_experiment_toml_str(run).unwrap();
+    assert_eq!(c.sensors.rays, 8);
+}
+
+#[test]
+fn sim_sections_are_exactly_the_sections_of_a_config() {
+    let table = toml::Table::try_from(Config::preset(1)).unwrap();
+    let mut keys: Vec<&str> = table.keys().map(String::as_str).collect();
+    let mut sections = soccer_core::SIM_SECTIONS.to_vec();
+    keys.sort();
+    sections.sort();
+    assert_eq!(keys, sections);
 }

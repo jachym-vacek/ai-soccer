@@ -7,6 +7,7 @@ import pytest
 import torch
 
 from ai_soccer.config import load_experiment
+from ai_soccer.runs import Run
 from ai_soccer.train import train
 from ai_soccer.weights import read_policy
 
@@ -38,12 +39,11 @@ def test_a_few_ppo_iterations_write_a_run_folder(tmp_path):
     assert frozen["network"]["hidden"] == [32] and frozen["rules"]["match_seconds"] == 4.0
     assert load_experiment((run / "config.toml").read_text()) == load_experiment(TINY)
 
-    ckpts = sorted((run / "checkpoints").glob("*.pt"))
-    assert [p.stem for p in ckpts] == ["ckpt_000002", "ckpt_000004"]
+    folder = Run.open(run)
+    assert folder.checkpoints() == ["ckpt_000002", "ckpt_000004"]
     policy = read_policy(run / "checkpoints" / "ckpt_000004.policy.bin")
     assert policy.obs_len == 3 * (32 * 6 + 4)
-    state = torch.load(ckpts[-1], weights_only=True)
-    assert state["iteration"] == 4
+    assert folder.load_checkpoint(folder.latest()).iteration == 4
 
     board = json.loads((run / "ratings.json").read_text())
     names = {e["name"] for e in board["leaderboard"]}

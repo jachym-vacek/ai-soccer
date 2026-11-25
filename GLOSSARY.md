@@ -86,6 +86,10 @@ Training a Policy by having it play Matches against copies of itself, current or
 A saved, frozen snapshot of a Policy at some point in training.
 _Avoid_: Save, snapshot, version
 
+**Run**:
+One training of a Policy from an experiment config, and the folder it writes: the frozen config, its Checkpoints, their Ratings and the training logs.
+_Avoid_: Experiment (the config a Run is started from), job
+
 **Goal Reward**:
 The reward of +1 for scoring and −1 for conceding; the only reward that defines what a good Policy is.
 
