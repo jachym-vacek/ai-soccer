@@ -24,12 +24,14 @@ pub struct BatchEnv {
 }
 
 impl BatchEnv {
-    /// `seed` drives the batch's Random Agents (the simulation itself has no
-    /// randomness), so the same seed and Actions give identical trajectories.
+    /// `seed` drives the batch's Random Agents and Kickoff jitter, so the
+    /// same seed and Actions give identical trajectories.
     pub fn new(config: &Config, n_matches: usize, seed: u64) -> BatchEnv {
         let mut seeder = Rng::new(seed);
         BatchEnv {
-            envs: (0..n_matches).map(|_| Env::new(config)).collect(),
+            envs: (0..n_matches)
+                .map(|_| Env::with_seed(config, seeder.next_u64()))
+                .collect(),
             rngs: (0..n_matches)
                 .map(|_| Rng::new(seeder.next_u64()))
                 .collect(),

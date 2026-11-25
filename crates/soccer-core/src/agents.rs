@@ -19,6 +19,19 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
         z ^ (z >> 31)
     }
+    /// Uniform float in `[0, 1)`.
+    pub fn next_f32(&mut self) -> f32 {
+        (self.next_u64() >> 40) as f32 / (1u64 << 24) as f32
+    }
+    /// Uniform point in the disc of radius `r` around the origin.
+    pub fn in_disc(&mut self, r: f32) -> Vec2 {
+        loop {
+            let v = Vec2::new(2.0 * self.next_f32() - 1.0, 2.0 * self.next_f32() - 1.0);
+            if v.length_sq() <= 1.0 {
+                return v * r;
+            }
+        }
+    }
     /// Uniform integer in `0..n`.
     pub fn below(&mut self, n: u64) -> u64 {
         ((self.next_u64() as u128 * n as u128) >> 64) as u64

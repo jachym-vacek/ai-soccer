@@ -147,3 +147,40 @@ fn nobody_has_possession_at_kickoff() {
         assert!(!m.ball_in_kick_reach(i));
     }
 }
+
+#[test]
+fn kickoff_jitter_nudges_every_body_within_its_radius_and_breaks_the_mirror() {
+    let mut cfg = config(2);
+    cfg.rules.kickoff_jitter = 0.5;
+    let reference = Match::new(&config(2));
+    let m = Match::with_seed(&cfg, 7);
+    assert!(m.ball.pos.length() <= 0.5 + 1e-6);
+    assert_ne!(m.ball.pos, Vec2::ZERO);
+    for (p, r) in m.players.iter().zip(&reference.players) {
+        assert!((p.body.pos - r.body.pos).length() <= 0.5 + 1e-6);
+    }
+    let n = 2;
+    assert!(
+        (0..n).any(|i| m.players[n + i].body.pos != m.players[i].body.pos.mirror_x()),
+        "Away is no longer an exact mirror of Home"
+    );
+}
+
+#[test]
+fn kickoff_jitter_is_redrawn_after_a_goal_or_stalemate_and_is_seeded() {
+    let mut cfg = config(1);
+    cfg.rules.kickoff_jitter = 0.5;
+    let first = Match::with_seed(&cfg, 3).ball.pos;
+    assert_eq!(Match::with_seed(&cfg, 3).ball.pos, first, "same seed, same jitter");
+    assert_ne!(Match::with_seed(&cfg, 4).ball.pos, first);
+
+    let mut m = Match::with_seed(&cfg, 3);
+    let ticks = cfg.stalemate_ticks() as usize;
+    let events = run_idle(&mut m, ticks);
+    assert!(events.iter().any(|e| e.stalemate_reset));
+    assert_ne!(m.ball.pos, first, "a Stalemate Reset draws a fresh jitter");
+
+    let mut m = Match::with_seed(&cfg, 3);
+    m.restart();
+    assert_ne!(m.ball.pos, first, "a restarted Match continues the random stream");
+}

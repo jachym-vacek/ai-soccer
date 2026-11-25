@@ -58,6 +58,9 @@ pub struct RulesConfig {
     pub stalemate_distance: f32,
     /// Distance of every Player from the Ball at Kickoff.
     pub kickoff_distance: f32,
+    /// At every Kickoff, the Ball and each Player move by a random offset
+    /// within a disc of this radius; 0 keeps the exact mirror symmetry.
+    pub kickoff_jitter: f32,
     pub switches: RuleSwitches,
 }
 
@@ -127,6 +130,7 @@ impl Config {
                 stalemate_seconds: 10.0,
                 stalemate_distance: 1.0,
                 kickoff_distance: 4.0,
+                kickoff_jitter: 0.5,
                 switches: RuleSwitches::default(),
             },
             sensors: SensorsConfig {
@@ -190,6 +194,9 @@ impl Config {
     fn validate(&self) -> Result<(), String> {
         if self.rules.decision_interval_ticks == 0 {
             return Err("rules.decision_interval_ticks must be >= 1".into());
+        }
+        if self.rules.kickoff_jitter < 0.0 {
+            return Err("rules.kickoff_jitter must be >= 0".into());
         }
         if self.sensors.frame_stack == 0 || self.sensors.rays == 0 {
             return Err("sensors.rays and sensors.frame_stack must be >= 1".into());

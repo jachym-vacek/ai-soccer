@@ -31,7 +31,7 @@ ai-soccer/
 - Hand-written physics: circle–circle and circle–wall collisions, linear damping (friction), max Player speed, configurable masses and restitution.
 - Fixed timestep: **60 Ticks per simulated second**. Fully deterministic given a seed.
 - A **Goal** is scored when the Ball fully crosses the goal line inside the Goal mouth. After a Goal: Kickoff.
-- **Kickoff**: Ball at centre, Players at symmetric starting positions equidistant from the Ball; nobody has possession.
+- **Kickoff**: Ball at centre, Players at symmetric starting positions equidistant from the Ball; nobody has possession. Then the Ball and every Player are each nudged by a seeded random offset within `rules.kickoff_jitter` (default 0.5 m; 0 keeps exact symmetry), so the same Policy on both sides doesn't run head-on into a pinned Ball.
 - **Match length**: 60 simulated seconds (configurable).
 - **Stalemate Reset**: if the Ball moves less than a threshold for N seconds (configurable), reset to Kickoff.
 - **Pitch size** scales with Team size via presets (small for 1v1, larger for 3v3+), each overridable.

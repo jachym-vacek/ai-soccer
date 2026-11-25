@@ -26,7 +26,7 @@ _Avoid_: Side, squad
 A Player action that, when the Ball is within reach, imparts an impulse to the Ball away from the Player.
 
 **Kickoff**:
-The reset state at the start of a Match and after every Goal: Ball at centre, Players in their starting positions.
+The reset state at the start of a Match and after every Goal: Ball at centre and Players in mirrored starting positions, all of them nudged by a small random amount so neither side starts as an exact mirror of the other.
 
 **Match**:
 One game between two Teams, from the first Kickoff until time runs out.

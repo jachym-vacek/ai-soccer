@@ -4,6 +4,7 @@
 //! its length. Home attacks right (+x), Away attacks left. Players are
 //! confined to the Pitch rectangle; only the Ball can enter a Goal mouth.
 
+use crate::agents::Rng;
 use crate::config::{Config, DT};
 use crate::{Action, Vec2};
 
@@ -88,10 +89,19 @@ pub struct Match {
     stalemate_anchor: Vec2,
     stalemate_ticks: u32,
     pub(crate) ray_dirs: Vec<Vec2>,
+    /// Draws the Kickoff jitter.
+    rng: Rng,
 }
 
 impl Match {
+    /// A Match at Kickoff whose Kickoff jitter is drawn from seed 0.
     pub fn new(config: &Config) -> Match {
+        Match::with_seed(config, 0)
+    }
+
+    /// A Match at Kickoff; `seed` drives its Kickoff jitter, so the same
+    /// seed and Actions give identical trajectories.
+    pub fn with_seed(config: &Config, seed: u64) -> Match {
         let n = config.players_per_team();
         assert!(2 * n <= 64, "at most 64 Players per Match");
         let mut players = Vec::with_capacity(2 * n);
@@ -113,13 +123,25 @@ impl Match {
             stalemate_anchor: Vec2::ZERO,
             stalemate_ticks: 0,
             ray_dirs: crate::observation::ray_directions(config.sensors.rays),
+            rng: Rng::new(seed),
         };
         m.kickoff();
         m
     }
 
+    /// Start a new Match at Kickoff with the same config, continuing this
+    /// Match's random stream (so successive Matches get different jitter).
+    pub fn restart(&mut self) {
+        let rng = self.rng.clone();
+        *self = Match::with_seed(&self.config, 0);
+        self.rng = rng;
+        self.kickoff();
+    }
+
     /// Ball at centre, Players at symmetric positions on a circle of radius
-    /// `kickoff_distance` around it, everything at rest.
+    /// `kickoff_distance` around it, everything at rest; then every body is
+    /// nudged by an independent uniform offset within a disc of radius
+    /// `kickoff_jitter`, so neither side is an exact mirror of the other.
     pub fn kickoff(&mut self) {
         let n = self.config.players_per_team();
         let d = self.config.rules.kickoff_distance;
@@ -141,7 +163,14 @@ impl Match {
             p.kick_cooldown = 0;
         }
         self.ball = Body::default();
-        self.stalemate_anchor = Vec2::ZERO;
+        let jitter = self.config.rules.kickoff_jitter;
+        if jitter > 0.0 {
+            self.ball.pos = self.rng.in_disc(jitter);
+            for p in &mut self.players {
+                p.body.pos += self.rng.in_disc(jitter);
+            }
+        }
+        self.stalemate_anchor = self.ball.pos;
         self.stalemate_ticks = 0;
     }
 
