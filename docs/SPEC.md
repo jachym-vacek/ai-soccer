@@ -65,7 +65,7 @@ Observation size is independent of Team size — the basis for transferring Poli
 
 ### Agent kinds
 - **Policy**: neural network; default MLP, 2 hidden layers × 256 units (configurable). Restricted to stacked dense layers + standard activations (ADR-0002).
-- **Scripted Bot**: moves to a point behind the Ball (opposite side from the opponent Goal) and Kicks when in reach.
+- **Scripted Bot**: moves to a point behind the Ball (opposite side from the opponent Goal) and Kicks when in reach and lined up with the opponent Goal (Kicking whenever in reach would often send the Ball backwards).
 - **Random**: uniform random Actions.
 - **Human**: keyboard or gamepad in the Viewer.
 
