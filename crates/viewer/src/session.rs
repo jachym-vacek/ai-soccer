@@ -2,6 +2,7 @@
 
 use crate::HumanInput;
 use crate::agent::{self, Agent, AgentChoice};
+use soccer_core::observation::FrameStacks;
 use soccer_core::{Action, Config, ConfigChange, Match, TICKS_PER_SECOND, Team};
 
 /// Most Ticks simulated per [`Session::advance`] call, so a slow frame at
@@ -18,6 +19,14 @@ pub struct Session {
     base: Config,
     /// World-frame Actions currently being repeated, one per Player.
     actions: Vec<Action>,
+    /// Every Player's stacked Observation, built as in training whoever
+    /// plays the Player.
+    stacks: FrameStacks,
+    /// The stacks were just (re)filled: the next Decision Step uses them as
+    /// they are, like the first Decision Step of a training Match.
+    fresh: bool,
+    /// Scratch for one Player's Observation.
+    obs: Vec<f32>,
     /// Ticks since the last Decision Step.
     since_decision: u32,
     /// Fractional Ticks owed by [`Session::advance`].
@@ -38,6 +47,9 @@ impl Session {
         let m = Match::with_seed(&config, seed);
         Session {
             actions: vec![Action::IDLE; m.players.len()],
+            stacks: FrameStacks::new(&m),
+            fresh: true,
+            obs: vec![],
             m,
             agents: [
                 agent::build(&choices[0], seed).expect("built-in Agent"),
@@ -57,6 +69,14 @@ impl Session {
 
     pub fn state(&self) -> &Match {
         &self.m
+    }
+
+    /// `player`'s stacked Observation as of the last Decision Step: what its
+    /// Agent was given.
+    pub fn observation(&self, player: usize) -> Vec<f32> {
+        let mut out = vec![0.0; self.stacks.observation_len()];
+        self.stacks.write_observation(player, &mut out);
+        out
     }
 
     /// The world-frame Action each Player is currently repeating.
@@ -132,6 +152,8 @@ impl Session {
     /// A Match just started: no Actions yet, and the next Tick is a Decision Step.
     fn reset_decisions(&mut self) {
         self.actions = vec![Action::IDLE; self.m.players.len()];
+        self.stacks.reset(&self.m);
+        self.fresh = true;
         self.since_decision = 0;
         self.owed = 0.0;
     }
@@ -197,13 +219,20 @@ impl Session {
             return;
         }
         if self.since_decision == 0 {
+            if !self.fresh {
+                self.stacks.push(&self.m);
+            }
+            self.fresh = false;
             let human_player = self.human_player();
+            self.obs.resize(self.stacks.observation_len(), 0.0);
             for (i, a) in self.actions.iter_mut().enumerate() {
                 *a = if Some(i) == human_player {
                     self.human.action()
                 } else {
                     let team = self.m.players[i].team;
-                    self.agents[team.index()].act(&self.m, i)
+                    self.stacks.write_observation(i, &mut self.obs);
+                    let mirrored = self.agents[team.index()].act(&self.m, i, &self.obs);
+                    team.to_world(mirrored)
                 };
             }
         }

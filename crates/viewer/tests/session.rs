@@ -1,3 +1,4 @@
+mod common;
 use soccer_core::{Config, TICKS_PER_SECOND, Team};
 use viewer::{HumanInput, Session};
 
@@ -83,4 +84,44 @@ fn agents_decide_only_on_decision_steps() {
         s.step_tick();
     }
     assert_eq!(s.actions()[0].movement, soccer_core::Movement::E);
+}
+
+#[test]
+fn the_observation_history_does_not_depend_on_which_agent_plays() {
+    use common::*;
+    use soccer_core::Movement;
+    use viewer::AgentChoice;
+    let root = tempfile::tempdir().unwrap();
+    let run = make_run(root.path(), "r");
+    for name in ["ckpt_a", "ckpt_b"] {
+        write_checkpoint(&run, name, &run_config(), Movement::E as usize);
+    }
+    let ckpt = |name: &str| AgentChoice::Checkpoint {
+        run: run.clone(),
+        name: name.into(),
+    };
+    // Two identical Sessions; one swaps Home's Checkpoint for an identical
+    // one mid-Match. Both keep the same stacked Observation history.
+    let (mut kept, mut swapped) = (Session::new(run_config(), 0), Session::new(run_config(), 0));
+    for s in [&mut kept, &mut swapped] {
+        s.set_agent(Team::Home, ckpt("ckpt_a")).unwrap();
+        s.set_agent(Team::Away, AgentChoice::ScriptedBot).unwrap();
+        s.advance(1.0);
+    }
+    swapped.set_agent(Team::Home, ckpt("ckpt_b")).unwrap();
+    for _ in 0..7 {
+        kept.step_tick();
+        swapped.step_tick();
+    }
+    assert_eq!(
+        kept.state().players[0].body,
+        swapped.state().players[0].body
+    );
+    for p in 0..2 {
+        assert_eq!(kept.observation(p), swapped.observation(p));
+    }
+    // The stack holds distinct frames: history, not a refill.
+    let frame = soccer_core::observation::frame_len(kept.config());
+    let obs = kept.observation(0);
+    assert_ne!(&obs[..frame], &obs[obs.len() - frame..]);
 }

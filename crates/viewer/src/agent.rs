@@ -2,7 +2,6 @@
 
 use crate::runs::checkpoints_in;
 use soccer_core::agents::{Rng, random_action, scripted_bot_action};
-use soccer_core::observation::FrameStack;
 use soccer_core::policy::Policy;
 use soccer_core::{Action, Match};
 use std::path::PathBuf;
@@ -47,8 +46,9 @@ impl AgentChoice {
 
 /// A running Agent: decides an Action for one Player on a Decision Step.
 pub(crate) trait Agent {
-    /// The Action for `player`, in the world frame.
-    fn act(&mut self, m: &Match, player: usize) -> Action;
+    /// The Action for `player`, in its mirrored frame (like a Policy's),
+    /// given its stacked Observation `obs`.
+    fn act(&mut self, m: &Match, player: usize, obs: &[f32]) -> Action;
 
     /// Look for a newer Checkpoint (follow-latest only).
     fn refresh(&mut self) {}
@@ -64,33 +64,25 @@ pub(crate) trait Agent {
     }
 }
 
-/// Convert an Action from a Player's mirrored frame to the world frame.
-fn to_world(m: &Match, player: usize, a: Action) -> Action {
-    m.players[player].team.to_world(a)
-}
-
 struct ScriptedBot;
 impl Agent for ScriptedBot {
-    fn act(&mut self, m: &Match, player: usize) -> Action {
-        to_world(m, player, scripted_bot_action(m, player))
+    fn act(&mut self, m: &Match, player: usize, _obs: &[f32]) -> Action {
+        scripted_bot_action(m, player)
     }
 }
 
 struct RandomAgent(Rng);
 impl Agent for RandomAgent {
-    fn act(&mut self, m: &Match, player: usize) -> Action {
-        to_world(m, player, random_action(&mut self.0))
+    fn act(&mut self, _m: &Match, _player: usize, _obs: &[f32]) -> Action {
+        random_action(&mut self.0)
     }
 }
 
-/// A Policy loaded from a Checkpoint, sampling Actions as in training. Each
-/// Player keeps its own frame stack, like the training environment.
+/// A Policy loaded from a Checkpoint, sampling Actions as in training.
 struct CheckpointAgent {
     /// `Some` for follow-latest: the run to watch.
     follow: Option<PathBuf>,
     loaded: Option<(String, Policy)>,
-    /// Per Player: its frame stack and the Tick it was last updated on.
-    stacks: Vec<Option<(FrameStack, u32)>>,
     rng: Rng,
     mismatch: Option<String>,
     load_error: Option<String>,
@@ -101,34 +93,15 @@ impl CheckpointAgent {
         CheckpointAgent {
             follow,
             loaded,
-            stacks: vec![],
             rng: Rng::new(seed),
             mismatch: None,
             load_error: None,
         }
     }
-
-    fn observation(&mut self, m: &Match, player: usize) -> &[f32] {
-        if self.stacks.len() < m.players.len() {
-            self.stacks.resize(m.players.len(), None);
-        }
-        let slot = &mut self.stacks[player];
-        match slot {
-            // Same Match, later Decision Step: shift in the current frame.
-            Some((stack, tick)) if m.ticks > *tick => {
-                stack.push(m, player);
-                *tick = m.ticks;
-            }
-            // First decision, or a new Match started (the clock went back).
-            _ => *slot = Some((FrameStack::new(m, player), m.ticks)),
-        }
-        slot.as_ref().unwrap().0.observation()
-    }
 }
 
 impl Agent for CheckpointAgent {
-    fn act(&mut self, m: &Match, player: usize) -> Action {
-        let obs = self.observation(m, player).to_vec();
+    fn act(&mut self, _m: &Match, _player: usize, obs: &[f32]) -> Action {
         let Some((_, policy)) = &self.loaded else {
             return Action::IDLE;
         };
@@ -142,7 +115,7 @@ impl Agent for CheckpointAgent {
             return Action::IDLE;
         }
         self.mismatch = None;
-        to_world(m, player, policy.sample_action(&obs, &mut self.rng))
+        policy.sample_action(obs, &mut self.rng)
     }
 
     fn refresh(&mut self) {
