@@ -8,6 +8,7 @@ use soccer_core::policy::Policy;
 
 const FIXTURE_BIN: &[u8] = include_bytes!("fixtures/parity.policy.bin");
 const FIXTURE_JSON: &str = include_str!("fixtures/parity.json");
+const FIXTURE_V1: &[u8] = include_bytes!("fixtures/parity_v1.policy.bin");
 
 #[derive(serde::Deserialize)]
 struct Fixture {
@@ -100,4 +101,23 @@ fn policy_file(obs_len: u32, layers: &[LayerSpec]) -> Vec<u8> {
         }
     }
     b
+}
+
+#[test]
+fn a_version_2_file_carries_the_observation_spec_it_was_trained_with() {
+    use soccer_core::observation::ObservationSpec;
+    let p = Policy::from_bytes(FIXTURE_BIN).unwrap();
+    assert_eq!(
+        p.observation_spec(),
+        Some(&ObservationSpec::of(&soccer_core::Config::preset(1)))
+    );
+}
+
+#[test]
+fn a_version_1_file_still_loads_without_a_spec_and_gives_the_same_logits() {
+    let old = Policy::from_bytes(FIXTURE_V1).unwrap();
+    let new = Policy::from_bytes(FIXTURE_BIN).unwrap();
+    assert_eq!(old.observation_spec(), None);
+    let x = vec![0.3; old.obs_len()];
+    assert_eq!(old.logits(&x), new.logits(&x));
 }

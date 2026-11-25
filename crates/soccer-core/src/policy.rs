@@ -3,10 +3,12 @@
 //! future WASM Viewer can reuse it.
 
 use crate::agents::Rng;
+use crate::observation::ObservationSpec;
 use crate::{Action, MOVEMENT_OPTIONS, Movement};
 
 const MAGIC: &[u8; 4] = b"AISP";
-const VERSION: u32 = 1;
+/// Newest weight-file version this reader understands (it reads 1 too).
+const VERSION: u32 = 2;
 /// Action heads: movement options, then Kick (no / yes).
 const HEAD_SIZES: [usize; 2] = [MOVEMENT_OPTIONS, 2];
 
@@ -62,6 +64,8 @@ struct Layer {
 #[derive(Clone, Debug)]
 pub struct Policy {
     obs_len: usize,
+    /// The Observation signature it was trained with (version-2 files).
+    spec: Option<ObservationSpec>,
     layers: Vec<Layer>,
 }
 
@@ -89,17 +93,24 @@ impl Reader<'_> {
 }
 
 impl Policy {
-    /// Parse a weight file (docs/policy-weights.md, version 1).
+    /// Parse a weight file (docs/policy-weights.md, version 1 or 2).
     pub fn from_bytes(bytes: &[u8]) -> Result<Policy, String> {
         let mut r = Reader { b: bytes, off: 0 };
         if r.take(4).ok() != Some(MAGIC.as_slice()) {
             return Err("not a policy weight file".into());
         }
         let version = r.u32()?;
-        if version != VERSION as usize {
+        if !(1..=VERSION as usize).contains(&version) {
             return Err(format!("unsupported policy file version {version}"));
         }
         let obs_len = r.u32()?;
+        let spec = if version >= 2 {
+            let len = r.u32()?;
+            let text = std::str::from_utf8(r.take(len)?).map_err(|e| e.to_string())?;
+            Some(ObservationSpec::from_toml(text)?)
+        } else {
+            None
+        };
         let n_heads = r.u32()?;
         let heads = (0..n_heads)
             .map(|_| r.u32())
@@ -139,7 +150,11 @@ impl Policy {
         if layers.is_empty() || prev != logits {
             return Err(format!("policy must output {logits} logits, got {prev}"));
         }
-        Ok(Policy { obs_len, layers })
+        Ok(Policy {
+            obs_len,
+            spec,
+            layers,
+        })
     }
 
     pub fn load(path: impl AsRef<std::path::Path>) -> Result<Policy, String> {
@@ -149,6 +164,12 @@ impl Policy {
     }
 
     /// Length of the stacked Observation this Policy expects.
+    /// The Observation signature the Policy was trained with, if its file
+    /// records it (version 2 and later).
+    pub fn observation_spec(&self) -> Option<&ObservationSpec> {
+        self.spec.as_ref()
+    }
+
     pub fn obs_len(&self) -> usize {
         self.obs_len
     }

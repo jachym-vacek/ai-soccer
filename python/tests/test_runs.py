@@ -49,6 +49,7 @@ def test_checkpoints_round_trip_and_list_oldest_first(tmp_path):
     assert isinstance(state, CheckpointState)
     assert (state.iteration, state.decision_steps, state.obs_len) == (4, 400, net.obs_len)
     assert state.network == NetworkConfig(hidden=[8])
+    assert state.observation == exp.observation_spec
     assert all(torch.equal(state.model[k], v) for k, v in net.state_dict().items())
     assert read_policy(run.dir / "checkpoints" / "ckpt_000004.policy.bin").obs_len == net.obs_len
 

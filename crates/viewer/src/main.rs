@@ -304,6 +304,11 @@ fn agent_picker(ui: &mut egui::Ui, s: &mut Session, ui_state: &mut Ui, team: Tea
     }
     if let Some(p) = s.agent_problem(team) {
         ui.colored_label(egui::Color32::YELLOW, format!("{team:?}: {p}"));
+    } else if let Some(w) = s.agent_warning(team) {
+        ui.colored_label(
+            egui::Color32::from_rgb(255, 190, 110),
+            format!("{team:?}: {w}"),
+        );
     }
 }
 

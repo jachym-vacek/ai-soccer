@@ -23,6 +23,7 @@
 //! a thing is hidden only if nearer things cover all of its width inside the
 //! wedge.
 
+use crate::config::SensorsConfig;
 use crate::sim::Match;
 use crate::{Config, RayShape, Vec2};
 
@@ -73,6 +74,84 @@ pub struct RayReading {
     /// Per [`RayKind`] (indexed by `kind as usize`): metres to the nearest
     /// thing of that kind the Ray sees, or `None` if none within range.
     pub distance: [Option<f32>; RAY_KINDS],
+}
+
+/// Version of the Observation layout described at the top of this module.
+/// Bump it whenever the meaning of an Observation's numbers changes for the
+/// same settings, so older Checkpoints are reported as incompatible.
+pub const OBSERVATION_LAYOUT: u32 = 1;
+
+/// The Observation signature: everything that decides what the numbers of a
+/// stacked Observation mean, as stored with each Checkpoint. A Policy can
+/// only be trusted under a config with the same spec. The Team size, the
+/// Pitch and the rewards change the game, not the encoding, so they are not
+/// part of it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ObservationSpec {
+    pub layout: u32,
+    /// Body Sense velocity is divided by it.
+    pub player_max_speed: f32,
+    pub sensors: SensorsConfig,
+}
+
+impl ObservationSpec {
+    pub fn of(config: &Config) -> ObservationSpec {
+        ObservationSpec {
+            layout: OBSERVATION_LAYOUT,
+            player_max_speed: config.physics.player_max_speed,
+            sensors: config.sensors.clone(),
+        }
+    }
+
+    /// The canonical text form, stored in Checkpoint files.
+    pub fn to_toml(&self) -> String {
+        toml::to_string(self).expect("an ObservationSpec serialises")
+    }
+
+    pub fn from_toml(s: &str) -> Result<ObservationSpec, String> {
+        toml::from_str(s).map_err(|e| format!("Observation spec: {e}"))
+    }
+
+    /// `None` if Observations under `now` mean the same as under `self` (the
+    /// spec a Policy was trained with); otherwise what differs, e.g.
+    /// `sensors.ray_shape: trained with "line", now "sector"`.
+    pub fn mismatch(&self, now: &ObservationSpec) -> Option<String> {
+        let (a, b) = (flatten(self), flatten(now));
+        let diffs: Vec<String> = a
+            .iter()
+            .filter(|(k, v)| b.iter().find(|(kb, _)| kb == k).map(|(_, vb)| vb) != Some(v))
+            .map(|(k, v)| {
+                let now = b
+                    .iter()
+                    .find(|(kb, _)| kb == k)
+                    .map_or("missing".into(), |(_, vb)| vb.clone());
+                format!("{k}: trained with {v}, now {now}")
+            })
+            .collect();
+        (!diffs.is_empty()).then(|| diffs.join("; "))
+    }
+}
+
+/// `(dotted key, TOML value)` for every leaf of a spec, in a fixed order.
+fn flatten(spec: &ObservationSpec) -> Vec<(String, String)> {
+    fn walk(prefix: &str, t: &toml::Table, out: &mut Vec<(String, String)>) {
+        for (k, v) in t {
+            let key = if prefix.is_empty() {
+                k.clone()
+            } else {
+                format!("{prefix}.{k}")
+            };
+            match v {
+                toml::Value::Table(inner) => walk(&key, inner, out),
+                leaf => out.push((key, leaf.to_string())),
+            }
+        }
+    }
+    let table = toml::Table::try_from(spec).expect("an ObservationSpec serialises");
+    let mut out = vec![];
+    walk("", &table, &mut out);
+    out
 }
 
 /// Length of one Observation frame (before frame stacking).
