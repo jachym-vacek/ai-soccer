@@ -98,3 +98,7 @@ def test_decision_steps_per_match_comes_from_the_resolved_config():
 def test_a_team_too_big_for_a_match_raises_value_error():
     with pytest.raises(ValueError, match="team_size"):
         soccer_core.BatchEnv(1, config="[rules]\nteam_size = 33\n")
+
+
+def test_ray_kind_names_follow_the_observation_order():
+    assert list(soccer_core.RAY_KINDS) == ["wall", "ball", "teammate", "opponent", "own_goal", "opponent_goal"]
