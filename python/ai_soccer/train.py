@@ -58,7 +58,12 @@ def resolve_device(name: str) -> torch.device:
     return torch.device(name)
 
 
-def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print) -> TrainResult:
+def log_line(msg: str) -> None:
+    """Print and flush, so a log redirected to a file can be followed live."""
+    print(msg, flush=True)
+
+
+def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=log_line) -> TrainResult:
     from torch.utils.tensorboard import SummaryWriter
 
     t, sp = exp.training, exp.selfplay
