@@ -44,6 +44,8 @@ struct Ui {
     checkpoints: Vec<CheckpointFile>,
     leaderboard: Vec<RatingEntry>,
     error: Option<String>,
+    /// Why the last settings change was refused, if it was.
+    settings_error: Option<String>,
     last_refresh: f64,
 }
 
@@ -60,11 +62,13 @@ impl Ui {
 
     fn select_run(&mut self, s: &mut Session, name: &str) {
         match Run::open(&self.runs_root.join(name)) {
-            Ok(run) => {
-                s.load_config(run.config.clone());
-                self.run = Some(run);
-                self.error = None;
-            }
+            Ok(run) => match s.load_config(run.config.clone()) {
+                Ok(()) => {
+                    self.run = Some(run);
+                    self.error = None;
+                }
+                Err(e) => self.error = Some(format!("{name}: {e}")),
+            },
             Err(e) => self.error = Some(e),
         }
         self.refresh();
@@ -95,6 +99,7 @@ async fn main() {
         checkpoints: vec![],
         leaderboard: vec![],
         error: None,
+        settings_error: None,
         last_refresh: 0.0,
     };
     ui_state.refresh();
@@ -225,7 +230,7 @@ fn controls(ctx: &egui::Context, s: &mut Session, ui_state: &mut Ui) {
                 ui.checkbox(&mut ui_state.actions, "Actions");
 
                 ui.separator();
-                settings(ui, s);
+                settings(ui, s, &mut ui_state.settings_error);
 
                 ui.separator();
                 leaderboard(ui, ui_state);
@@ -351,7 +356,7 @@ fn leaderboard(ui: &mut egui::Ui, ui_state: &Ui) {
 }
 
 /// Sliders over a copy of the Viewer's config; never saved to disk.
-fn settings(ui: &mut egui::Ui, s: &mut Session) {
+fn settings(ui: &mut egui::Ui, s: &mut Session, error: &mut Option<String>) {
     let mut c = s.config().clone();
     let mut new_team_size = None;
     egui::CollapsingHeader::new("Physics").show(ui, |ui| {
@@ -439,13 +444,17 @@ fn settings(ui: &mut egui::Ui, s: &mut Session) {
         slider(ui, &mut sn.ray_max_range, 1.0..=60.0, "ray max range");
     });
     if c != *s.config() {
-        s.apply_config(c);
+        *error = s.apply_config(c).err();
     }
     if let Some(n) = new_team_size {
-        s.set_team_size(n);
+        *error = s.set_team_size(n).err();
     }
     if ui.button("Reset settings").clicked() {
         s.reset_config();
+        *error = None;
+    }
+    if let Some(e) = error {
+        ui.colored_label(egui::Color32::LIGHT_RED, e.as_str());
     }
     ui.small("Settings affect only this Viewer's Match.");
 }

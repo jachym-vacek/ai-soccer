@@ -2,7 +2,7 @@
 
 use crate::HumanInput;
 use crate::agent::{self, Agent, AgentChoice};
-use soccer_core::{Action, Config, Match, TICKS_PER_SECOND, Team};
+use soccer_core::{Action, Config, ConfigChange, Match, TICKS_PER_SECOND, Team};
 
 /// Most Ticks simulated per [`Session::advance`] call, so a slow frame at
 /// high speed cannot snowball.
@@ -119,13 +119,18 @@ impl Session {
 
     /// Simulated seconds left on the Match clock.
     pub fn clock_seconds(&self) -> f32 {
-        let left = self.m.config.match_ticks().saturating_sub(self.m.ticks);
+        let left = self.m.config().match_ticks().saturating_sub(self.m.ticks);
         left as f32 / TICKS_PER_SECOND as f32
     }
 
     /// Start a fresh Match at Kickoff with the same Agents and settings.
     pub fn new_match(&mut self) {
         self.m.restart();
+        self.reset_decisions();
+    }
+
+    /// A Match just started: no Actions yet, and the next Tick is a Decision Step.
+    fn reset_decisions(&mut self) {
         self.actions = vec![Action::IDLE; self.m.players.len()];
         self.since_decision = 0;
         self.owed = 0.0;
@@ -134,58 +139,42 @@ impl Session {
     /// The Viewer's own config: what its Match currently runs with. Never
     /// written anywhere, so changes affect this Match only.
     pub fn config(&self) -> &Config {
-        &self.m.config
+        self.m.config()
     }
 
     /// Run the Match with `config` from now on. Changes take effect
-    /// immediately; a new Team size starts a new Match.
-    pub fn apply_config(&mut self, config: Config) {
-        if config.rules.team_size != self.m.config.rules.team_size {
-            self.m.config = config;
-            self.new_match();
-            return;
+    /// immediately; a new Team size starts a new Match. An invalid config
+    /// is refused and nothing changes.
+    pub fn apply_config(&mut self, config: Config) -> Result<(), String> {
+        match self.m.set_config(config)? {
+            ConfigChange::Restarted => self.reset_decisions(),
+            ConfigChange::Continued => {
+                self.since_decision %= self.m.config().rules.decision_interval_ticks;
+            }
         }
-        if config.sensors.rays != self.m.config.sensors.rays {
-            // Ray directions are fixed when a Match is built: rebuild it and
-            // carry the State over.
-            let mut m = Match::with_seed(&config, self.seed);
-            m.ball = self.m.ball;
-            m.players.clone_from(&self.m.players);
-            m.score = self.m.score;
-            m.ticks = self.m.ticks;
-            self.m = m;
-        } else {
-            self.m.config = config;
-        }
-        self.since_decision %= self.m.config.rules.decision_interval_ticks;
+        Ok(())
     }
 
     /// Change the Team size and move to that Team size's preset Pitch and
     /// Kickoff formation (SPEC §2), keeping every other setting. Starts a
     /// new Match.
-    pub fn set_team_size(&mut self, team_size: u32) {
-        let preset = Config::preset(team_size);
-        let mut c = self.m.config.clone();
-        c.rules.team_size = preset.rules.team_size;
-        c.physics.pitch_width = preset.physics.pitch_width;
-        c.physics.pitch_height = preset.physics.pitch_height;
-        c.physics.goal_width = preset.physics.goal_width;
-        c.rules.kickoff_distance = preset.rules.kickoff_distance;
-        c.rules.kickoff_spread_degrees = preset.rules.kickoff_spread_degrees;
-        self.apply_config(c);
+    pub fn set_team_size(&mut self, team_size: u32) -> Result<(), String> {
+        self.apply_config(self.config().with_team_size(team_size))
     }
 
     /// Use `config` (e.g. a run's frozen config, so its Checkpoints see the
     /// sensors they were trained with) and make it what `reset_config`
-    /// returns to.
-    pub fn load_config(&mut self, config: Config) {
-        self.base = config.clone();
-        self.apply_config(config);
+    /// returns to. An invalid config is refused and nothing changes.
+    pub fn load_config(&mut self, config: Config) -> Result<(), String> {
+        self.apply_config(config.clone())?;
+        self.base = config;
+        Ok(())
     }
 
     /// Back to the config the Viewer started with (or last loaded).
     pub fn reset_config(&mut self) {
-        self.apply_config(self.base.clone());
+        self.apply_config(self.base.clone())
+            .expect("the base config was valid when it was applied");
     }
 
     /// Advance by `real_seconds` of wall-clock time at the current speed.
@@ -220,6 +209,6 @@ impl Session {
         }
         self.m.tick(&self.actions);
         self.since_decision =
-            (self.since_decision + 1) % self.m.config.rules.decision_interval_ticks;
+            (self.since_decision + 1) % self.m.config().rules.decision_interval_ticks;
     }
 }

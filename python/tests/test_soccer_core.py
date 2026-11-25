@@ -93,3 +93,8 @@ def test_goals_add_up_to_the_score_until_the_match_ends():
 def test_decision_steps_per_match_comes_from_the_resolved_config():
     env = soccer_core.BatchEnv(1, config="[rules]\nmatch_seconds = 1.0\ndecision_interval_ticks = 7\n")
     assert env.decision_steps_per_match == 9  # ceil(60 Ticks / 7)
+
+
+def test_a_team_too_big_for_a_match_raises_value_error():
+    with pytest.raises(ValueError, match="team_size"):
+        soccer_core.BatchEnv(1, config="[rules]\nteam_size = 33\n")

@@ -35,7 +35,7 @@ fn kickoff_puts_ball_at_centre_and_players_symmetric_and_equidistant() {
 }
 
 fn ball_rolling_at_goal(m: &mut Match, sign: f32, y: f32) {
-    let hw = m.config.physics.pitch_width / 2.0;
+    let hw = m.config().physics.pitch_width / 2.0;
     // Players out of the way, near the side wall.
     m.players[0].body.pos = Vec2::new(-2.0, -7.0);
     m.players[1].body.pos = Vec2::new(2.0, -7.0);
@@ -48,8 +48,8 @@ fn ball_fully_crossing_the_right_goal_line_scores_for_home_then_kickoff() {
     let mut m = Match::new(&config(1));
     ball_rolling_at_goal(&mut m, 1.0, 0.0);
     let (hw, r) = (
-        m.config.physics.pitch_width / 2.0,
-        m.config.physics.ball_radius,
+        m.config().physics.pitch_width / 2.0,
+        m.config().physics.ball_radius,
     );
     let mut scored = false;
     for _ in 0..60 {
@@ -68,7 +68,7 @@ fn ball_fully_crossing_the_right_goal_line_scores_for_home_then_kickoff() {
     assert_eq!(m.ball.pos, Vec2::ZERO, "Kickoff after a Goal");
     assert!(approx(
         m.players[0].body.pos.length(),
-        m.config.rules.kickoff_distance,
+        m.config().rules.kickoff_distance,
         1e-4
     ));
 }
@@ -88,7 +88,7 @@ fn ball_into_the_left_goal_scores_for_away() {
 #[test]
 fn ball_hitting_the_post_does_not_score() {
     let mut m = Match::new(&config(1));
-    let gh = m.config.physics.goal_width / 2.0;
+    let gh = m.config().physics.goal_width / 2.0;
     ball_rolling_at_goal(&mut m, 1.0, gh + 0.1);
     let evs = run_idle(&mut m, 30);
     assert!(evs.iter().all(|e| e.goal.is_none()));

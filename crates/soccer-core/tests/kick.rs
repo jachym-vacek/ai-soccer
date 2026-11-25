@@ -6,7 +6,7 @@ use soccer_core::{Action, Match, Movement, Vec2};
 fn setup(gap: f32, dir: Vec2) -> Match {
     let mut m = Match::new(&config(1));
     m.players[1].body.pos = Vec2::new(10.0, 7.0);
-    let ph = &m.config.physics;
+    let ph = &m.config().physics;
     let c = ph.player_radius + ph.ball_radius + gap;
     m.players[0].body.pos = Vec2::ZERO;
     m.ball.pos = dir.normalized() * c;
@@ -24,7 +24,7 @@ fn kick_within_reach_launches_ball_from_player_centre_through_ball_centre() {
     let mut m = setup(0.1, dir);
     let ev = m.tick(&[KICK, Action::IDLE]);
     assert!(ev.kicked(0));
-    let ph = &m.config.physics;
+    let ph = &m.config().physics;
     let speed = m.ball.vel.length();
     let expected = ph.kick_impulse / ph.ball_mass;
     // One Tick of damping applies after the Kick.
@@ -38,7 +38,7 @@ fn kick_within_reach_launches_ball_from_player_centre_through_ball_centre() {
 #[test]
 fn kick_out_of_reach_does_nothing() {
     let mut m = setup(0.5, Vec2::new(1.0, 0.0));
-    assert!(m.config.physics.kick_reach < 0.5);
+    assert!(m.config().physics.kick_reach < 0.5);
     let ev = m.tick(&[KICK, Action::IDLE]);
     assert!(!ev.kicked(0));
     assert_eq!(m.ball.vel, Vec2::ZERO);
@@ -48,7 +48,7 @@ fn kick_out_of_reach_does_nothing() {
 #[test]
 fn kick_has_a_cooldown_before_the_next_kick_works() {
     let mut m = setup(0.1, Vec2::new(1.0, 0.0));
-    let cooldown = m.config.kick_cooldown_ticks();
+    let cooldown = m.config().kick_cooldown_ticks();
     assert_eq!(cooldown, 15, "0.25 s at 60 Ticks/s");
     assert!(m.tick(&[KICK, Action::IDLE]).kicked(0));
     let mut ticks_until_next = None;

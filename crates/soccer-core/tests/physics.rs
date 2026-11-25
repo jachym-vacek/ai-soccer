@@ -5,7 +5,7 @@ use soccer_core::{Action, Match, Movement, Vec2};
 /// A 1v1 Match with the Away Player parked out of the way in a corner.
 fn lone_match() -> Match {
     let mut m = Match::new(&config(1));
-    let ph = &m.config.physics;
+    let ph = &m.config().physics;
     m.players[1].body.pos = Vec2::new(ph.pitch_width / 2.0 - 1.0, ph.pitch_height / 2.0 - 1.0);
     m
 }
@@ -13,7 +13,7 @@ fn lone_match() -> Match {
 #[test]
 fn player_accelerates_in_its_movement_direction_up_to_max_speed() {
     let mut m = lone_match();
-    let max = m.config.physics.player_max_speed;
+    let max = m.config().physics.player_max_speed;
     let mut prev = 0.0;
     for _ in 0..10 {
         m.tick(&[act(Movement::N, false), Action::IDLE]);
@@ -48,7 +48,7 @@ fn rolling_ball_slows_down_and_moves_along_its_velocity() {
 #[test]
 fn ball_bounces_off_the_side_wall_with_restitution() {
     let mut m = lone_match();
-    let ph = m.config.physics.clone();
+    let ph = m.config().physics.clone();
     m.players[0].body.pos = Vec2::new(-10.0, -6.0);
     m.ball.pos = Vec2::new(0.0, ph.pitch_height / 2.0 - 1.0);
     m.ball.vel = Vec2::new(1.0, 10.0);
@@ -70,7 +70,7 @@ fn ball_bounces_off_the_side_wall_with_restitution() {
 #[test]
 fn ball_bounces_off_the_end_wall_beside_the_goal_mouth() {
     let mut m = lone_match();
-    let ph = m.config.physics.clone();
+    let ph = m.config().physics.clone();
     m.players[0].body.pos = Vec2::new(-10.0, -6.0);
     m.players[1].body.pos = Vec2::new(-10.0, 6.0);
     let y = ph.goal_width / 2.0 + 1.0; // outside the mouth
@@ -85,7 +85,7 @@ fn ball_bounces_off_the_end_wall_beside_the_goal_mouth() {
 #[test]
 fn players_never_leave_the_pitch_not_even_through_a_goal_mouth() {
     let mut m = lone_match();
-    let ph = m.config.physics.clone();
+    let ph = m.config().physics.clone();
     m.players[0].body.pos = Vec2::new(-ph.pitch_width / 2.0 + 2.0, 0.0);
     for _ in 0..120 {
         m.tick(&[act(Movement::W, false), Action::IDLE]);
@@ -105,7 +105,7 @@ fn running_into_the_ball_pushes_it_forward() {
     m.players[0].body.pos = Vec2::new(-3.0, 0.0);
     for _ in 0..60 {
         m.tick(&[act(Movement::E, false), Action::IDLE]);
-        let ph = &m.config.physics;
+        let ph = &m.config().physics;
         let gap = (m.ball.pos - m.players[0].body.pos).length();
         assert!(
             gap >= ph.player_radius + ph.ball_radius - 1e-3,
@@ -122,7 +122,7 @@ fn colliding_players_do_not_overlap_and_exchange_momentum() {
     m.ball.pos = Vec2::new(0.0, 6.0);
     m.players[0].body.pos = Vec2::new(-2.0, 0.0);
     m.players[1].body.pos = Vec2::new(2.0, 0.0);
-    let r = m.config.physics.player_radius;
+    let r = m.config().physics.player_radius;
     for _ in 0..60 {
         m.tick(&[act(Movement::E, false), act(Movement::W, false)]);
         let d = (m.players[1].body.pos - m.players[0].body.pos).length();

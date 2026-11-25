@@ -4,7 +4,7 @@ use soccer_core::observation::{BODY_SENSE_LEN, RAY_KINDS, RayKind, frame_len};
 use soccer_core::{Config, Match, RayShape, Vec2};
 
 fn observe(m: &Match, player: usize) -> Vec<f32> {
-    let mut out = vec![f32::NAN; frame_len(&m.config)];
+    let mut out = vec![f32::NAN; frame_len(m.config())];
     m.observe(player, &mut out);
     out
 }
@@ -193,7 +193,7 @@ fn body_sense_reports_mirrored_velocity_kick_reach_and_cooldown() {
 /// The same situation with x mirrored and Teams swapped.
 fn mirrored(m: &Match) -> Match {
     let mut out = m.clone();
-    let n = m.config.players_per_team();
+    let n = m.config().players_per_team();
     for i in 0..2 * n {
         let src = &m.players[(i + n) % (2 * n)];
         out.players[i].body.pos = src.body.pos.mirror_x();
