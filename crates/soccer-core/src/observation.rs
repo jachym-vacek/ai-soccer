@@ -14,9 +14,17 @@
 //! Ray k points at angle 2πk/R (ray 0 toward the opponent Goal, counter-
 //! clockwise). Distances are measured from the Player's centre and divided by
 //! `ray_max_range`; 1.0 means nothing of that kind within range.
+//!
+//! With `ray_shape = "sector"` (docs/adr/0003-sector-rays.md) Ray k covers
+//! the wedge of angles within π/R of its direction. It reports, per kind, the
+//! nearest thing whose width overlaps the wedge, at the distance to that
+//! thing's nearest edge (for a Goal mouth: its nearest point inside the
+//! wedge). Walls are measured along the wedge's centre line. Under Occlusion
+//! a thing is hidden only if nearer things cover all of its width inside the
+//! wedge.
 
 use crate::sim::Match;
-use crate::{Config, Vec2};
+use crate::{Config, RayShape, Vec2};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RayKind {
@@ -129,12 +137,6 @@ impl Match {
         let to_frame = |v: Vec2| Vec2::new(v.x * s, v.y);
         let o = to_frame(me.body.pos);
         let ball = to_frame(self.ball.pos);
-        let (hw, hh, gh) = (
-            ph.pitch_width / 2.0,
-            ph.pitch_height / 2.0,
-            ph.goal_width / 2.0,
-        );
-        let inv_range = 1.0 / sn.ray_max_range;
 
         // Other Players in the mirrored frame, tagged teammate or opponent.
         let mut others = [(Vec2::ZERO, false); 64];
@@ -147,6 +149,34 @@ impl Match {
         }
         let others = &others[..n_others];
 
+        match sn.ray_shape {
+            RayShape::Line => self.line_rays(o, ball, others, out),
+            RayShape::Sector => self.sector_rays(o, ball, others, out),
+        }
+
+        let b = &mut out[sn.rays as usize * RAY_KINDS..];
+        let v = to_frame(me.body.vel) * (1.0 / ph.player_max_speed);
+        let full_cooldown = cfg.kick_cooldown_ticks().max(1) as f32;
+        b[0] = v.x;
+        b[1] = v.y;
+        b[2] = if self.ball_in_kick_reach(player) {
+            1.0
+        } else {
+            0.0
+        };
+        b[3] = me.kick_cooldown as f32 / full_cooldown;
+    }
+
+    /// Thin-line Rays: each reports what its centre line hits.
+    fn line_rays(&self, o: Vec2, ball: Vec2, others: &[(Vec2, bool)], out: &mut [f32]) {
+        let ph = &self.config.physics;
+        let sn = &self.config.sensors;
+        let (hw, hh, gh) = (
+            ph.pitch_width / 2.0,
+            ph.pitch_height / 2.0,
+            ph.goal_width / 2.0,
+        );
+        let inv_range = 1.0 / sn.ray_max_range;
         for (k, &d) in self.ray_dirs.iter().enumerate() {
             let mut hit = [f32::INFINITY; RAY_KINDS];
             // Pitch boundary: the Player is always inside the rectangle.
@@ -201,17 +231,169 @@ impl Match {
                 };
             }
         }
-
-        let b = &mut out[sn.rays as usize * RAY_KINDS..];
-        let v = to_frame(me.body.vel) * (1.0 / ph.player_max_speed);
-        let full_cooldown = cfg.kick_cooldown_ticks().max(1) as f32;
-        b[0] = v.x;
-        b[1] = v.y;
-        b[2] = if self.ball_in_kick_reach(player) {
-            1.0
-        } else {
-            0.0
-        };
-        b[3] = me.kick_cooldown as f32 / full_cooldown;
     }
+
+    /// Sector Rays: each covers its whole wedge of the circle.
+    fn sector_rays(&self, o: Vec2, ball: Vec2, others: &[(Vec2, bool)], out: &mut [f32]) {
+        use std::f32::consts::{PI, TAU};
+        let ph = &self.config.physics;
+        let sn = &self.config.sensors;
+        let (hw, hh, gh) = (
+            ph.pitch_width / 2.0,
+            ph.pitch_height / 2.0,
+            ph.goal_width / 2.0,
+        );
+        let inv_range = 1.0 / sn.ray_max_range;
+        let rays = sn.rays as usize;
+        let half = PI / rays as f32;
+
+        // Round things: (kind, centre angle, angular half-width, distance to
+        // nearest edge). A Player inside a thing sees it in every direction.
+        let mut round = [(0usize, 0.0f32, 0.0f32, 0.0f32); 65];
+        let mut n_round = 0;
+        let mut add = |kind: RayKind, c: Vec2, r: f32| {
+            let rel = c - o;
+            let dist = rel.length();
+            round[n_round] = if dist <= r {
+                (kind as usize, 0.0, PI, 0.0)
+            } else {
+                (
+                    kind as usize,
+                    rel.y.atan2(rel.x),
+                    (r / dist).asin(),
+                    dist - r,
+                )
+            };
+            n_round += 1;
+        };
+        add(RayKind::Ball, ball, ph.ball_radius);
+        for &(c, mate) in others {
+            let kind = if mate {
+                RayKind::Teammate
+            } else {
+                RayKind::Opponent
+            };
+            add(kind, c, ph.player_radius);
+        }
+        let round = &round[..n_round];
+        // Goal mouths: (kind, x of the goal line, angles of both posts).
+        let mouths = [(RayKind::OpponentGoal, hw), (RayKind::OwnGoal, -hw)].map(|(kind, x)| {
+            let lo = Vec2::new(x, -gh) - o;
+            let hi = Vec2::new(x, gh) - o;
+            (kind as usize, x, lo.y.atan2(lo.x), hi.y.atan2(hi.x))
+        });
+
+        // Per wedge: candidates (kind, angle interval relative to the
+        // wedge's centre, distance), and the round ones as occluders.
+        let mut cand = [(0usize, 0.0f32, 0.0f32, 0.0f32); 68];
+        let mut scratch = [(0.0f32, 0.0f32); 65];
+        for (k, &d) in self.ray_dirs.iter().enumerate() {
+            let a = TAU * k as f32 / rays as f32;
+            let mut n = 0;
+            for &(kind, phi, w, dist) in round {
+                let rel = wrap_angle(phi - a);
+                let (lo, hi) = if w >= PI {
+                    (-half, half)
+                } else {
+                    (rel - w, rel + w)
+                };
+                if lo < half && hi > -half {
+                    cand[n] = (kind, lo.max(-half), hi.min(half), dist);
+                    n += 1;
+                }
+            }
+            let n_round_cand = n;
+            for &(kind, x, p1, p2) in &mouths {
+                let (r1, r2) = (wrap_angle(p1 - a), wrap_angle(p2 - a));
+                if (r1 - r2).abs() > PI {
+                    continue; // the mouth lies behind the wedge
+                }
+                let (lo, hi) = (r1.min(r2).max(-half), r1.max(r2).min(half));
+                if lo >= hi {
+                    continue;
+                }
+                // Nearest point of the mouth inside the wedge: the foot of the
+                // perpendicular if it is inside, else the nearer wedge edge.
+                let foot = Vec2::new(x, o.y.clamp(-gh, gh)) - o;
+                let rel = wrap_angle(foot.y.atan2(foot.x) - a);
+                let dist = if (lo..=hi).contains(&rel) {
+                    foot.length()
+                } else {
+                    let edge = a + if rel < lo { lo } else { hi };
+                    ((x - o.x) / edge.cos()).abs()
+                };
+                cand[n] = (kind, lo, hi, dist);
+                n += 1;
+            }
+            // Wall along the centre line, unless that line enters a Goal mouth.
+            let tx = if d.x > 0.0 {
+                (hw - o.x) / d.x
+            } else if d.x < 0.0 {
+                (-hw - o.x) / d.x
+            } else {
+                f32::INFINITY
+            };
+            let ty = if d.y > 0.0 {
+                (hh - o.y) / d.y
+            } else if d.y < 0.0 {
+                (-hh - o.y) / d.y
+            } else {
+                f32::INFINITY
+            };
+            if tx >= ty || (o.y + tx * d.y).abs() > gh {
+                cand[n] = (RayKind::Wall as usize, 0.0, 0.0, tx.min(ty));
+                n += 1;
+            }
+
+            let mut hit = [f32::INFINITY; RAY_KINDS];
+            for (i, &(kind, lo, hi, dist)) in cand[..n].iter().enumerate() {
+                if dist >= hit[kind] {
+                    continue;
+                }
+                let hidden = sn.occlusion && {
+                    let mut m = 0;
+                    for (j, &(_, olo, ohi, odist)) in cand[..n_round_cand].iter().enumerate() {
+                        if j != i && odist < dist {
+                            scratch[m] = (olo, ohi);
+                            m += 1;
+                        }
+                    }
+                    covered(lo, hi, &mut scratch[..m])
+                };
+                if !hidden {
+                    hit[kind] = dist;
+                }
+            }
+            let slot = &mut out[k * RAY_KINDS..(k + 1) * RAY_KINDS];
+            for (dst, &t) in slot.iter_mut().zip(&hit) {
+                *dst = (t * inv_range).min(1.0);
+            }
+        }
+    }
+}
+
+/// Angle wrapped into (−π, π].
+fn wrap_angle(a: f32) -> f32 {
+    use std::f32::consts::{PI, TAU};
+    let a = (a + PI).rem_euclid(TAU) - PI;
+    if a <= -PI { a + TAU } else { a }
+}
+
+/// Whether the intervals in `cover` together cover all of `[lo, hi]`.
+fn covered(lo: f32, hi: f32, cover: &mut [(f32, f32)]) -> bool {
+    cover.sort_unstable_by(|a, b| a.0.total_cmp(&b.0));
+    let mut reach = lo;
+    for &(clo, chi) in cover.iter() {
+        if chi < reach {
+            continue;
+        }
+        if clo > reach {
+            return false;
+        }
+        reach = chi;
+        if reach >= hi {
+            return true;
+        }
+    }
+    false
 }

@@ -27,7 +27,12 @@ pub struct Env {
 
 impl Env {
     pub fn new(config: &Config) -> Env {
-        let m = Match::new(config);
+        Env::with_seed(config, 0)
+    }
+
+    /// `seed` drives the Kickoff jitter of this Env's Matches.
+    pub fn with_seed(config: &Config, seed: u64) -> Env {
+        let m = Match::with_seed(config, seed);
         let p = m.players.len();
         let mut env = Env {
             frames: vec![0.0; p * observation_len(config)],
@@ -69,7 +74,7 @@ impl Env {
     /// Start a new Match at Kickoff and write its first stacked Observations.
     pub fn reset(&mut self, obs: &mut [f32]) {
         self.previous_score = self.m.score;
-        self.m = Match::new(&self.m.config);
+        self.m.restart();
         self.fill_frames();
         self.write_obs(obs);
     }

@@ -33,7 +33,7 @@ impl Session {
     /// A Scripted Bot (Home) vs Random (Away) Match at Kickoff.
     pub fn new(config: Config, seed: u64) -> Session {
         let choices = [AgentChoice::ScriptedBot, AgentChoice::Random];
-        let m = Match::new(&config);
+        let m = Match::with_seed(&config, seed);
         Session {
             actions: vec![Action::IDLE; m.players.len()],
             m,
@@ -110,7 +110,7 @@ impl Session {
 
     /// Start a fresh Match at Kickoff with the same Agents and settings.
     pub fn new_match(&mut self) {
-        self.m = Match::new(&self.m.config);
+        self.m.restart();
         self.actions = vec![Action::IDLE; self.m.players.len()];
         self.since_decision = 0;
         self.owed = 0.0;
@@ -133,7 +133,7 @@ impl Session {
         if config.sensors.rays != self.m.config.sensors.rays {
             // Ray directions are fixed when a Match is built: rebuild it and
             // carry the State over.
-            let mut m = Match::new(&config);
+            let mut m = Match::with_seed(&config, self.seed);
             m.ball = self.m.ball;
             m.players.clone_from(&self.m.players);
             m.score = self.m.score;

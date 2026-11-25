@@ -1,5 +1,9 @@
 [rules]
 team_size = 1
+
+[sensors]
+ray_shape = "sector"  # docs/adr/0003-sector-rays.md
+
 [training]
 device = "cuda"
 matches = 256

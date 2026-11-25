@@ -1,8 +1,11 @@
 #![allow(dead_code)]
 use soccer_core::{Action, Config, Match, Movement};
 
+/// The preset without Kickoff jitter, so Kickoffs are exact mirror images.
 pub fn config(team_size: u32) -> Config {
-    Config::preset(team_size)
+    let mut cfg = Config::preset(team_size);
+    cfg.rules.kickoff_jitter = 0.0;
+    cfg
 }
 
 pub fn idle(m: &Match) -> Vec<Action> {

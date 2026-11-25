@@ -4,11 +4,15 @@
 [rules]
 team_size = 1
 
+[sensors]
+ray_shape = "sector"  # docs/adr/0003-sector-rays.md
+
+
 [rewards]
 goal = 1.0
 ball_proximity = 0.1
 ball_progress = 0.1
-kick = 0.01
+kick = 0.0  # farmable in Self-play (see rewards.kick in config.rs)
 
 [network]
 hidden = [256, 256]

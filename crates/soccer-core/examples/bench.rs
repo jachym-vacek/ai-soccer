@@ -1,11 +1,11 @@
 //! Simulation throughput benchmark (Rust only, no Python overhead).
 //!
-//! `cargo run --release -p soccer-core --example bench -- [n_matches] [seconds] [team_size]`
+//! `cargo run --release -p soccer-core --example bench -- [n_matches] [seconds] [team_size] [line|sector]`
 //!
 //! Steps a BatchEnv with Random Agents, including Observations, rewards and
 //! frame stacking on every Decision Step, and reports aggregate Ticks/s.
 
-use soccer_core::{Action, BatchEnv, Config};
+use soccer_core::{Action, BatchEnv, Config, RayShape};
 use std::time::{Duration, Instant};
 
 fn main() {
@@ -13,7 +13,10 @@ fn main() {
     let n: usize = args.get(1).and_then(|s| s.parse().ok()).unwrap_or(1024);
     let secs: f64 = args.get(2).and_then(|s| s.parse().ok()).unwrap_or(5.0);
     let team_size: u32 = args.get(3).and_then(|s| s.parse().ok()).unwrap_or(1);
-    let cfg = Config::preset(team_size);
+    let mut cfg = Config::preset(team_size);
+    if args.get(4).map(String::as_str) == Some("sector") {
+        cfg.sensors.ray_shape = RayShape::Sector;
+    }
     let mut b = BatchEnv::new(&cfg, n, 0);
     let p = b.players_per_match();
     let mut obs = vec![0.0; n * p * b.observation_len()];

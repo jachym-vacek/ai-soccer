@@ -2,7 +2,7 @@
 //! overlay shows exactly what the Agent perceives (including Occlusion).
 
 use soccer_core::observation::{RAY_KINDS, RayKind, frame_len};
-use soccer_core::{Match, Vec2};
+use soccer_core::{Match, RayShape, Vec2};
 
 const KINDS: [RayKind; RAY_KINDS] = [
     RayKind::Wall,
@@ -24,6 +24,9 @@ pub struct RayHit {
 pub struct RayView {
     /// Unit direction in the world frame.
     pub dir: Vec2,
+    /// Half the angle the Ray covers, in radians: 0 for a line Ray,
+    /// π / rays for a sector Ray.
+    pub half_width: f32,
     /// Everything this Ray reports within range, nearest first. With
     /// Occlusion on this is at most the first thing hit.
     pub hits: Vec<RayHit>,
@@ -35,6 +38,10 @@ pub fn ray_overlay(m: &Match, player: usize) -> Vec<RayView> {
     let mut frame = vec![0.0; frame_len(&m.config)];
     m.observe(player, &mut frame);
     let s = m.players[player].team.attack_sign();
+    let half_width = match sn.ray_shape {
+        RayShape::Line => 0.0,
+        RayShape::Sector => std::f32::consts::PI / sn.rays as f32,
+    };
     (0..sn.rays as usize)
         .map(|k| {
             let a = std::f64::consts::TAU * k as f64 / sn.rays as f64;
@@ -50,7 +57,11 @@ pub fn ray_overlay(m: &Match, player: usize) -> Vec<RayView> {
                 })
                 .collect();
             hits.sort_by(|a, b| a.distance.total_cmp(&b.distance));
-            RayView { dir, hits }
+            RayView {
+                dir,
+                half_width,
+                hits,
+            }
         })
         .collect()
 }

@@ -58,6 +58,9 @@ pub struct RulesConfig {
     pub stalemate_distance: f32,
     /// Distance of every Player from the Ball at Kickoff.
     pub kickoff_distance: f32,
+    /// At every Kickoff, the Ball and each Player move by a random offset
+    /// within a disc of this radius; 0 keeps the exact mirror symmetry.
+    pub kickoff_jitter: f32,
     pub switches: RuleSwitches,
 }
 
@@ -74,6 +77,21 @@ pub struct SensorsConfig {
     pub ray_max_range: f32,
     pub occlusion: bool,
     pub frame_stack: u32,
+    /// Thin lines, or wedges that each cover their whole share of the
+    /// circle (docs/adr/0003-sector-rays.md).
+    pub ray_shape: RayShape,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum RayShape {
+    /// A Ray sees only what its centre line hits; small things can fall
+    /// between neighbouring Rays.
+    #[default]
+    Line,
+    /// A Ray sees everything whose width overlaps its wedge of
+    /// 360° / `rays`, so nothing within range falls between Rays.
+    Sector,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -85,7 +103,9 @@ pub struct RewardsConfig {
     pub ball_proximity: f32,
     /// Shaping: weight × (Ball movement toward the opponent Goal) / Pitch width.
     pub ball_progress: f32,
-    /// Shaping: weight per successful Kick.
+    /// Shaping: weight per successful Kick. Keep at 0 (or tiny) for
+    /// Self-play: it is not zero-sum, so two Players can farm it together by
+    /// pinning the Ball between them and Kicking it back and forth.
     pub kick: f32,
 }
 
@@ -125,6 +145,7 @@ impl Config {
                 stalemate_seconds: 10.0,
                 stalemate_distance: 1.0,
                 kickoff_distance: 4.0,
+                kickoff_jitter: 0.5,
                 switches: RuleSwitches::default(),
             },
             sensors: SensorsConfig {
@@ -132,12 +153,13 @@ impl Config {
                 ray_max_range: 30.0,
                 occlusion: true,
                 frame_stack: 3,
+                ray_shape: RayShape::Line,
             },
             rewards: RewardsConfig {
                 goal: 1.0,
                 ball_proximity: 0.1,
                 ball_progress: 0.1,
-                kick: 0.01,
+                kick: 0.0,
             },
         }
     }
@@ -189,8 +211,14 @@ impl Config {
         if self.rules.decision_interval_ticks == 0 {
             return Err("rules.decision_interval_ticks must be >= 1".into());
         }
+        if self.rules.kickoff_jitter < 0.0 {
+            return Err("rules.kickoff_jitter must be >= 0".into());
+        }
         if self.sensors.frame_stack == 0 || self.sensors.rays == 0 {
             return Err("sensors.rays and sensors.frame_stack must be >= 1".into());
+        }
+        if self.sensors.ray_shape == RayShape::Sector && self.sensors.rays < 4 {
+            return Err("sensors.ray_shape = \"sector\" needs sensors.rays >= 4".into());
         }
         Ok(())
     }

@@ -31,7 +31,7 @@ ai-soccer/
 - Hand-written physics: circle–circle and circle–wall collisions, linear damping (friction), max Player speed, configurable masses and restitution.
 - Fixed timestep: **60 Ticks per simulated second**. Fully deterministic given a seed.
 - A **Goal** is scored when the Ball fully crosses the goal line inside the Goal mouth. After a Goal: Kickoff.
-- **Kickoff**: Ball at centre, Players at symmetric starting positions equidistant from the Ball; nobody has possession.
+- **Kickoff**: Ball at centre, Players at symmetric starting positions equidistant from the Ball; nobody has possession. Then the Ball and every Player are each nudged by a seeded random offset within `rules.kickoff_jitter` (default 0.5 m; 0 keeps exact symmetry), so the same Policy on both sides doesn't run head-on into a pinned Ball.
 - **Match length**: 60 simulated seconds (configurable).
 - **Stalemate Reset**: if the Ball moves less than a threshold for N seconds (configurable), reset to Kickoff.
 - **Pitch size** scales with Team size via presets (small for 1v1, larger for 3v3+), each overridable.
@@ -55,8 +55,8 @@ Multi-discrete, chosen on each **Decision Step** (every 4 Ticks → 15 decisions
 ### Observation
 Always expressed in a mirrored frame where the Player's Team attacks to the right, so one Policy plays either side.
 
-- **Rays**: 32 Rays (configurable) evenly spaced over 360°. No facing direction. Each Ray reports a normalised distance (1.0 = nothing seen within max range) for each of six kinds: wall, Ball, teammate, opponent, own Goal, opponent Goal.
-- **Occlusion** (configurable, **on by default**): a Ray stops at the first thing it hits, so things can be hidden behind other Players. With Occlusion off, each kind is reported independently (see-through).
+- **Rays**: 32 Rays (configurable) evenly spaced over 360°. No facing direction. Each Ray reports a normalised distance (1.0 = nothing seen within max range) for each of six kinds: wall, Ball, teammate, opponent, own Goal, opponent Goal. `ray_shape` picks thin lines (the preset default) or sectors: each Ray covers its whole 360°/R wedge and reports the nearest thing of each kind whose width overlaps it (distance to its nearest edge), so a small Ball never falls between Rays; walls are measured along the wedge's centre line, and a Goal mouth counts when any part of it lies in the wedge (docs/adr/0003-sector-rays.md). Experiment configs use sectors.
+- **Occlusion** (configurable, **on by default**): a line Ray stops at the first thing it hits, so things can be hidden behind other Players; a sector Ray hides a thing only when nearer things cover all of its width within the wedge. With Occlusion off, each kind is reported independently (see-through).
 - **Body Sense**: own velocity (x, y), Ball-within-Kick-reach flag, remaining Kick cooldown.
 - **Frame stack**: the last 3 Observations (configurable) are concatenated, giving the Policy motion information.
 - No Score, no clock in v1.
@@ -65,7 +65,7 @@ Observation size is independent of Team size — the basis for transferring Poli
 
 ### Agent kinds
 - **Policy**: neural network; default MLP, 2 hidden layers × 256 units (configurable). Restricted to stacked dense layers + standard activations (ADR-0002).
-- **Scripted Bot**: moves to a point behind the Ball (opposite side from the opponent Goal) and Kicks when in reach.
+- **Scripted Bot**: moves to a point behind the Ball (opposite side from the opponent Goal) and Kicks when in reach and lined up with the opponent Goal (Kicking whenever in reach would often send the Ball backwards).
 - **Random**: uniform random Actions.
 - **Human**: keyboard or gamepad in the Viewer.
 
@@ -77,7 +77,7 @@ One shared Policy controls every Player on a Team; each acts on its own Observat
 - **Algorithm**: PPO, adapted from a proven single-file CleanRL-style implementation, extended for Self-play. Tweaking happens via config, not code edits.
 - **Rewards**:
   - **Goal Reward**: +1 scoring / −1 conceding, shared by the whole Team.
-  - **Shaping Rewards** (individual, each with a configurable weight and an annealing schedule to 0): proximity to Ball, Ball progress toward opponent Goal, Kicking the Ball.
+  - **Shaping Rewards** (individual, each with a configurable weight and an annealing schedule to 0): proximity to Ball, Ball progress toward opponent Goal, Kicking the Ball. The Kick reward defaults to 0: it is not zero-sum, and in Self-play both Players learned to farm it by pinning the Ball between them and Kicking it back and forth instead of trying to score.
 - **Self-play**: Checkpoints saved at a configurable interval into the **Opponent Pool**. Matchmaking: ~80% vs latest Policy, ~20% vs a uniformly sampled past Checkpoint, plus an occasional Match vs the Scripted Bot (all ratios configurable).
 - **Ratings**: every Checkpoint gets an Elo Rating, updated from evaluation Matches; persisted as a leaderboard file in the run folder.
 - **Team-size progression**: one Team size per run. A run may warm-start from a Checkpoint of a smaller Team size.

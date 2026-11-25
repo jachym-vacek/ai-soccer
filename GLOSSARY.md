@@ -26,7 +26,7 @@ _Avoid_: Side, squad
 A Player action that, when the Ball is within reach, imparts an impulse to the Ball away from the Player.
 
 **Kickoff**:
-The reset state at the start of a Match and after every Goal: Ball at centre, Players in their starting positions.
+The reset state at the start of a Match and after every Goal: Ball at centre and Players in mirrored starting positions, all of them nudged by a small random amount so neither side starts as an exact mirror of the other.
 
 **Match**:
 One game between two Teams, from the first Kickoff until time runs out.
@@ -62,11 +62,11 @@ What a Player perceives on one decision step, always expressed as if its Team at
 _Avoid_: State (the State is the full truth of the simulation), input
 
 **Ray**:
-One sensor line cast from a Player in a fixed direction, reporting the distance to the nearest thing of each kind (wall, Ball, teammate, opponent, own Goal, opponent Goal) along it.
+One sensor cast from a Player in a fixed direction, reporting the distance to the nearest thing of each kind (wall, Ball, teammate, opponent, own Goal, opponent Goal) that it sees. Depending on the sensor setting, a Ray is a thin line or a wedge covering its whole share of the full circle, so that a Ball between neighbouring lines is not lost.
 _Avoid_: Sensor, beam, raycast
 
 **Occlusion**:
-The perception setting under which a Ray stops at the first thing it hits, so things can hide behind each other; when off, Rays see through everything.
+The perception setting under which nearer things hide farther ones behind them: a thing is hidden from a Ray when nearer things cover all of it within that Ray. When off, Rays see through everything.
 
 **Body Sense**:
 The part of an Observation that a Player knows about itself without Rays: its own velocity, whether the Ball is within Kick reach, and its remaining Kick cooldown.

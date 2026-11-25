@@ -63,8 +63,9 @@ class SelfPlayConfig:
     scripted_bot_ratio: float = 0.05
     # Distinct past Checkpoints loaded as opponents per PPO iteration.
     past_opponents_active: int = 4
-    # Evaluation Matches per opponent when rating a new Checkpoint.
-    eval_matches: int = 32
+    # Evaluation Matches per opponent when rating a new Checkpoint. 32 made
+    # the win rate vs Random swing 0.78-1.00 between neighbouring Checkpoints.
+    eval_matches: int = 128
     # How many most recent Checkpoints each new Checkpoint is evaluated against
     # (plus one uniformly sampled older one, the Scripted Bot and Random).
     eval_recent: int = 2

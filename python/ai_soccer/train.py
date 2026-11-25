@@ -58,7 +58,12 @@ def resolve_device(name: str) -> torch.device:
     return torch.device(name)
 
 
-def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print) -> TrainResult:
+def log_line(msg: str) -> None:
+    """Print and flush, so a log redirected to a file can be followed live."""
+    print(msg, flush=True)
+
+
+def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=log_line) -> TrainResult:
     from torch.utils.tensorboard import SummaryWriter
 
     t, sp = exp.training, exp.selfplay
@@ -289,11 +294,10 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
                 writer.add_scalar(f"eval/goal_diff_vs_{opp}", (r.goals_for - r.goals_against) / len(r.scores), g)
             writer.add_scalar("ratings/latest_checkpoint", ratings[name], g)
             writer.add_scalar("ratings/scripted_bot", ratings["scripted_bot"], g)
-            bot = results["scripted_bot"]
             log(
                 f"[{wall:7.1f}s] it {it}/{num_iterations} {name}: elo {ratings[name]:.0f}, "
-                f"vs random {results['random'].win_rate:.2f}, vs bot W{bot.wins}/D{bot.draws}/L{bot.losses} "
-                f"({bot.goals_for}-{bot.goals_against}), {steps_per_iter / iter_seconds:,.0f} steps/s"
+                f"vs random {eval_summary(results['random'])}, vs bot {eval_summary(results['scripted_bot'])}, "
+                f"{steps_per_iter / iter_seconds:,.0f} steps/s"
             )
 
     writer.close()
@@ -305,6 +309,14 @@ def train(exp: Experiment, run_dir, max_iterations: int | None = None, log=print
         wall_seconds=time.perf_counter() - t_start,
         net=net,
     )
+
+
+def eval_summary(r) -> str:
+    """One opponent's evaluation result for the log line, e.g.
+    `W120/D6/L2 (372-15, +2.80/match)`."""
+    n = max(1, r.wins + r.draws + r.losses)
+    diff = (r.goals_for - r.goals_against) / n
+    return f"W{r.wins}/D{r.draws}/L{r.losses} ({r.goals_for}-{r.goals_against}, {diff:+.2f}/match)"
 
 
 def goals_scored(before, after, ended, done) -> int:

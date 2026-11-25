@@ -1,7 +1,7 @@
 mod common;
 use common::*;
 use soccer_core::observation::{BODY_SENSE_LEN, RAY_KINDS, RayKind, frame_len};
-use soccer_core::{Config, Match, Vec2};
+use soccer_core::{Config, Match, RayShape, Vec2};
 
 fn observe(m: &Match, player: usize) -> Vec<f32> {
     let mut out = vec![f32::NAN; frame_len(&m.config)];
@@ -207,9 +207,13 @@ fn mirrored(m: &Match) -> Match {
 
 #[test]
 fn observation_is_symmetric_under_mirroring_the_pitch_and_swapping_teams() {
-    for occlusion in [true, false] {
+    for (occlusion, shape) in [true, false]
+        .into_iter()
+        .flat_map(|o| [(o, RayShape::Line), (o, RayShape::Sector)])
+    {
         let mut cfg = config(2);
         cfg.sensors.occlusion = occlusion;
+        cfg.sensors.ray_shape = shape;
         let mut m = Match::new(&cfg);
         let spots = [(-5.0, 2.0), (1.0, -4.0), (3.0, 3.5), (-2.0, -1.0)];
         for (p, &(x, y)) in m.players.iter_mut().zip(&spots) {
@@ -267,4 +271,162 @@ fn a_players_frame_stack_matches_what_env_gives_the_policy() {
             s.push(env.state(), p);
         }
     }
+}
+
+fn sector(team_size: u32) -> Config {
+    let mut cfg = config(team_size);
+    cfg.sensors.ray_shape = RayShape::Sector;
+    cfg
+}
+
+/// Direction of Ray `k` out of `rays`, in radians.
+fn ray_angle(k: usize, rays: u32) -> f32 {
+    std::f32::consts::TAU * k as f32 / rays as f32
+}
+
+#[test]
+fn a_far_ball_between_two_line_rays_is_lost_but_a_sector_ray_sees_it() {
+    // Ball 10 m away, halfway between Ray 0 and Ray 1.
+    let half_gap = ray_angle(1, 32) / 2.0;
+    let home = Vec2::new(-8.0, -2.0);
+    let ball = home + Vec2::new(half_gap.cos(), half_gap.sin()) * 10.0;
+    let away = Vec2::new(8.0, 6.0);
+    let line = observe(&placed(&config(1), home, away, ball), 0);
+    assert!((0..32).all(|k| ray(&line, k, RayKind::Ball) == 1.0));
+
+    let cfg = sector(1);
+    let obs = observe(&placed(&cfg, home, away, ball), 0);
+    let max = cfg.sensors.ray_max_range;
+    let seen: Vec<usize> = (0..32)
+        .filter(|&k| ray(&obs, k, RayKind::Ball) < 1.0)
+        .collect();
+    assert_eq!(
+        seen,
+        vec![0, 1],
+        "the Ball straddles the edge of wedges 0 and 1"
+    );
+    for k in seen {
+        assert!(approx(
+            ray(&obs, k, RayKind::Ball),
+            (10.0 - 0.25) / max,
+            1e-5
+        ));
+    }
+}
+
+#[test]
+fn a_sector_ray_reports_the_ball_and_a_player_beside_it_in_one_wedge() {
+    // Opponent nearer but off to one side of wedge 0: it doesn't cover the Ball.
+    let cfg = sector(1);
+    let max = cfg.sensors.ray_max_range;
+    let m = placed(
+        &cfg,
+        Vec2::new(-10.0, 0.0),
+        Vec2::new(-2.0, 0.6),
+        Vec2::new(0.0, -0.3),
+    );
+    let obs = observe(&m, 0);
+    assert!(approx(
+        ray(&obs, 0, RayKind::Ball),
+        (10.0045 - 0.25) / max,
+        1e-4
+    ));
+    assert!(ray(&obs, 0, RayKind::Opponent) < 1.0);
+}
+
+#[test]
+fn under_occlusion_a_sector_ray_hides_only_what_is_fully_covered() {
+    let cfg = sector(1);
+    // Opponent right in front of the Ball: it covers all of the Ball.
+    let m = placed(
+        &cfg,
+        Vec2::new(-4.0, 0.0),
+        Vec2::new(0.0, 0.0),
+        Vec2::new(3.0, 0.0),
+    );
+    let obs = observe(&m, 0);
+    assert!(ray(&obs, 0, RayKind::Opponent) < 1.0);
+    for kind in [RayKind::Ball, RayKind::Wall] {
+        assert_eq!(ray(&obs, 0, kind), 1.0, "{kind:?} should be hidden");
+    }
+    // At 4 m the opponent is 14.4° wide and covers all of wedge 0 (11.25°),
+    // mouth included; wedge 1 it covers only partly, so the mouth shows there.
+    assert_eq!(ray(&obs, 0, RayKind::OpponentGoal), 1.0);
+    assert!(ray(&obs, 1, RayKind::OpponentGoal) < 1.0);
+    assert!(ray(&obs, 1, RayKind::Opponent) < 1.0);
+
+    let mut see_through = cfg.clone();
+    see_through.sensors.occlusion = false;
+    let obs = observe(
+        &placed(
+            &see_through,
+            m.players[0].body.pos,
+            m.players[1].body.pos,
+            m.ball.pos,
+        ),
+        0,
+    );
+    assert!(ray(&obs, 0, RayKind::Ball) < 1.0);
+}
+
+#[test]
+fn a_sector_ray_sees_a_goal_mouth_its_centre_line_misses() {
+    // From a corner, the opponent Goal mouth (5 m wide, 22 m away) falls
+    // between centre lines but always overlaps some wedge.
+    let cfg = sector(1);
+    let hw = cfg.physics.pitch_width / 2.0;
+    let max = cfg.sensors.ray_max_range;
+    let home = Vec2::new(-10.0, -7.0);
+    let m = placed(&cfg, home, Vec2::new(-10.0, 7.0), Vec2::new(-11.0, 0.0));
+    let obs = observe(&m, 0);
+    let seen: Vec<usize> = (0..32)
+        .filter(|&k| ray(&obs, k, RayKind::OpponentGoal) < 1.0)
+        .collect();
+    assert!(!seen.is_empty());
+    // The nearest point of the mouth is its lower post.
+    let post = (Vec2::new(hw, -2.5) - home).length();
+    let nearest = seen
+        .iter()
+        .map(|&k| ray(&obs, k, RayKind::OpponentGoal))
+        .fold(1.0, f32::min);
+    assert!(
+        approx(nearest, post / max, 1e-4),
+        "{nearest} vs {}",
+        post / max
+    );
+    // Every other unobstructed direction reports a Wall along its centre line.
+    for k in 0..32 {
+        let blocked = [RayKind::Ball, RayKind::Opponent, RayKind::OwnGoal]
+            .iter()
+            .any(|&kind| ray(&obs, k, kind) < 1.0);
+        if !seen.contains(&k) && !blocked {
+            assert!(ray(&obs, k, RayKind::Wall) < 1.0, "ray {k}");
+        }
+    }
+}
+
+#[test]
+fn sector_rays_keep_the_observation_length() {
+    assert_eq!(frame_len(&sector(1)), frame_len(&config(1)));
+    assert_eq!(frame_len(&sector(1)), 32 * RAY_KINDS + BODY_SENSE_LEN);
+}
+
+#[test]
+fn sector_rays_need_at_least_four_rays() {
+    let err = Config::from_toml_str(
+        "[sensors]
+ray_shape = \"sector\"
+rays = 2
+",
+    )
+    .unwrap_err();
+    assert!(err.contains("rays >= 4"), "{err}");
+    let ok = Config::from_toml_str(
+        "[sensors]
+ray_shape = \"sector\"
+",
+    )
+    .unwrap();
+    assert_eq!(ok.sensors.ray_shape, RayShape::Sector);
+    assert_eq!(Config::preset(1).sensors.ray_shape, RayShape::Line);
 }

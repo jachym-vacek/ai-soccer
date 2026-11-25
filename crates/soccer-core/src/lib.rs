@@ -13,7 +13,7 @@ mod vec2;
 
 pub use action::{Action, MOVEMENT_OPTIONS, Movement};
 pub use batch::BatchEnv;
-pub use config::{Config, DT, TICKS_PER_SECOND};
+pub use config::{Config, DT, RayShape, TICKS_PER_SECOND};
 pub use env::Env;
 pub use sim::{Body, Match, Player, Team, TickEvents};
 pub use vec2::Vec2;
