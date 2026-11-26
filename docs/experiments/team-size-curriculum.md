@@ -9,6 +9,9 @@ Issue #31. Run 2026-11-25/26 with `python/scripts/team_size_curriculum.py` into
 **Verdict:** yes, by a wide margin. The 5v5 Policy from scratch never learned to
 play. The curriculum's 5v5 Policy beats it 501–11–0, but it still loses to the
 5v5 Scripted Bot Team, so stepping up does not yet give a *good* 5v5 Policy.
+The diagnosis below finds that each warm-started step first makes the Policy
+worse. The best 5v5 Policy so far is the 4v4 final playing 5v5 untrained, which
+beats the Bot Team W116 D95 L45.
 
 ## Setup
 
@@ -62,7 +65,63 @@ Record against the Scripted Bot Team during training (128 Matches per Checkpoint
 - Ray range 30 is short for the 52×34 Pitch (diagonal ~62). That handicaps both arms equally, but it may cap how well any 5v5 Policy can play.
 - Not yet checked by hand in the Viewer: how the curriculum `5v5` Policy plays.
 
+## Diagnosis: why the curriculum 5v5 loses to the Bot Team
+
+These are evaluation-only probes of the Checkpoints above, plus four short 60-iteration test Runs. All records are over 256 Matches against the Team size's Scripted Bot Team unless noted. The probe scripts were throwaway and are not in the repo.
+
+**1. Each step's training makes the Policy worse at first.** A step's source Checkpoint, untrained, beats the new size's Bot Team better than the step's own final does:
+
+| Step | Source Checkpoint, untrained | Step's ckpt_000020 | Step's final |
+|---|---|---|---|
+| 3v3 | `2v2-warm` final: W112 D131 L13 | W89 D96 L71 | W141 D58 L57 |
+| 4v4 | `3v3` final: W118 D110 L28 | W49 D68 L139 | W104 D77 L75 |
+| 5v5 | `4v4` final: W116 D95 L45 | W81 D61 L114 | W51 D69 L136 |
+
+At 5v5 the drop never recovers. The `4v4` final also beats the `5v5` final head-to-head at 5v5, W160 D47 L49 (from the 4v4 side). So the best 5v5 Policy we have is the 4v4 final, playing 5v5 with no further training.
+
+**2. Each step still adds skill that carries over.** Each size's final played at 5v5, untrained, against the 5v5 Bot Team:
+
+| Final | Result | Goals |
+|---|---|---|
+| 1v1 | W0 D94 L162 | 0–244 |
+| 2v2 | W14 D234 L8 | 16–9 |
+| 3v3 | W51 D190 L15 | 65–21 |
+| 4v4 | W116 D95 L45 | 239–126 |
+
+The small-Team Policies play a cautious game with few Goals. The 5v5 final plays an open one (235–389) that the Bot Team punishes.
+
+**3. Not the Pitch, Ray range or Occlusion.** The 5v5 final against the Bot Team, 5 a side:
+- on the 40×26 Pitch: W42 D61 L153
+- on 46×30: W43 D40 L173
+- on 52×34: W51 D69 L136
+- with Occlusion off: W36 D50 L170
+
+Pitch size is not part of the Observation, so the Pitch probes are clean. In a crowd, both Teams lose sight of the Ball about equally: a Player sees no Ball on any Ray in 45% of Decision Steps, against 49% for the Bot Team.
+
+**4. The warm-start causes a shock.** The learning rate anneals to about 0 by the end of each Run. The next step restarts at 3e-4 with a fresh Adam optimiser, so its first PPO update is violent:
+
+| | approx KL | clip fraction |
+|---|---|---|
+| End of `4v4` | ~1e-5 | 0 |
+| First update of `5v5` | 0.023 | 0.47 |
+| First update at learning rate 3e-5 | 0.0025 | 0.012 |
+
+The critic is not the problem: explained variance is about 0.73 from the start.
+
+**5. A gentler start delays the slide but doesn't stop it.** Four 60-iteration test 5v5 Runs from the `4v4` final, one change each, against the Bot Team:
+
+| Variant | it 20 | it 40 | it 60 |
+|---|---|---|---|
+| as run | W44 D64 L148 | W45 D60 L151 | W39 D44 L173 |
+| no Shaping Rewards | W45 D50 L161 | W10 D33 L213 | W18 D34 L204 |
+| learning rate 3e-5 | W100 D78 L78 | W98 D67 L91 | W66 D54 L136 |
+| 25% Bot Matches | W82 D68 L106 | W31 D55 L170 | W59 D77 L120 |
+
+Shaping Rewards restarting at full weight are not the cause. The lower learning rate removes the shock, but the Policy still drifts away from what beats the Bot Team. Meanwhile its in-Run Elo keeps rising, and in the full Run the final is only even with ckpt_000020 head-to-head (W104 D53 L99). That looks like Self-play drifting in circles: each warm-started Run's Opponent Pool starts empty, so the source Policy, which beats the Bot Team, is never an opponent the learner must keep beating. This part is a hypothesis; nothing has tested it yet.
+
 ## Open follow-ups
 
-- Why does the curriculum lose ground to the Bot Team at 4v4 and 5v5? Things to try: a larger Scripted Bot share, longer steps, a longer Ray range, or Shaping Rewards that don't restart at full weight on a warm start.
+- Fix the warm-start, then rerun 4v4 → 5v5. Two changes would test the hypothesis:
+  - a gentle restart: a low or warmed-up learning rate, or carrying over the optimiser state;
+  - seeding the Opponent Pool with the source Checkpoint (and earlier steps' finals), so the learner has to keep beating them. A larger Bot share is the cheaper alternative.
 - Whether the scratch arm can learn at all with a different recipe (slower Shaping anneal, a larger Bot share). That would no longer be the equal-recipe comparison this experiment made.
